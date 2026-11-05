@@ -1,0 +1,44 @@
+# SITE_ADDRESS:
+#   a domain (pos.example.com)  → automatic public HTTPS certificate
+#   :443 with TLS_MODE=internal → in-shop LAN install with Caddy's own local certificate
+{$SITE_ADDRESS} {
+	{$TLS_DIRECTIVE}
+
+	encode zstd gzip
+
+	header {
+		# the app loads nothing from anywhere else: no CDNs, no inline scripts, no frames
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy same-origin
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# the API: X-Forwarded-For is set by Caddy only (the API trusts exactly one proxy hop)
+	handle /api/* {
+		reverse_proxy api:3101 {
+			header_up X-Forwarded-For {remote_host}
+			header_up -X-Real-IP
+		}
+	}
+
+	# hashed build assets never change: cache forever
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		header /index.html Cache-Control "no-store"
+		file_server
+	}
+
+	request_body {
+		max_size 1MB
+	}
+}
