@@ -758,3 +758,99 @@ model ExpenseReview {
 
   @@index([expenseId, id])
 }
+
+// ───────────────────────── Sales ─────────────────────────
+
+/// APPEND-ONLY. One sale at the till. Every figure the receipt shows is frozen here: prices,
+/// costs, the rates used, what was handed over and given back per currency, and the rounding.
+model Sale {
+  id            String   @id @default(cuid())
+  branchId      String
+  number        Int
+  shiftId       String
+  cashPlaceId   String
+  employeeId    String
+  employeeName  String
+  priceListId   String
+  /// base minor units (USD cents)
+  subtotal      Int
+  discount      Int
+  total         Int
+  /// cart-level discount in basis points (lines may carry their own)
+  discountBp    Int      @default(0)
+  taxBp         Int      @default(0)
+  /// rates in force: { "LBP": 89500 } (minor units per one base major unit)
+  rates         Json
+  /// cash handed over, per currency: { "USD": 2000, "LBP": 400000 }
+  tendered      Json
+  /// cash given back, per currency
+  change        Json
+  /// value kept (+) or given away (−) by cash rounding, in thousandths of a base minor unit
+  roundingMilli Int
+  /// who approved a discount or price above the cashier's own limit
+  approvedById  String?
+  approvedBy    String?
+  /// random id made by the till for this checkout: a retried request returns the first sale
+  clientRef     String   @unique
+  at            DateTime @default(now())
+
+  lines SaleLine[]
+  voids SaleVoid[]
+
+  @@unique([branchId, number])
+  @@index([shiftId])
+  @@index([branchId, at])
+}
+
+/// APPEND-ONLY. One line of a sale: a pack (single or carton) of an item, priced and costed then.
+model SaleLine {
+  id            String @id @default(cuid())
+  saleId        String
+  itemId        String
+  packId        String
+  nameAr        String
+  nameEn        String
+  /// number of packs sold
+  qty           Int
+  /// base units per pack at the time
+  qtyBase       Int
+  /// list price of one pack, base minor units
+  unitPrice     Int
+  /// line discount in basis points
+  discountBp    Int    @default(0)
+  /// qty × unitPrice − discounts, base minor units
+  lineTotal     Int
+  /// cost of one base unit at the time, milli-minor units (for margin)
+  unitCostMilli Int?
+  sale          Sale   @relation(fields: [saleId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
+  @@index([itemId])
+}
+
+/// APPEND-ONLY. Cancelling a sale: stock comes back, cash goes back out of the drawer. The sale
+/// itself is never touched; this row says it was reversed, by whom and why.
+model SaleVoid {
+  id           String   @id @default(cuid())
+  saleId       String   @unique
+  reason       String
+  actorId      String
+  actorName    String
+  approvedById String?
+  approvedBy   String?
+  at           DateTime @default(now())
+  sale         Sale     @relation(fields: [saleId], references: [id], onDelete: Restrict)
+}
+
+/// A parked cart ("the customer forgot something"). Not a money record: deleted when resumed.
+model HeldSale {
+  id         String   @id @default(cuid())
+  branchId   String
+  employeeId String
+  label      String   @default("")
+  /// the cart as the till had it (pack ids and quantities only; prices are re-read on resume)
+  cart       Json
+  createdAt  DateTime @default(now())
+
+  @@index([branchId, employeeId])
+}
