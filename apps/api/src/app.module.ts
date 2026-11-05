@@ -21,6 +21,12 @@ import { BusinessService } from "./modules/business/business.service";
 import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { SystemController } from "./modules/system/system.controller";
+import { CatalogueController } from "./modules/catalogue/catalogue.controller";
+import { CatalogueRepo } from "./modules/catalogue/catalogue.repo";
+import { CategoriesService } from "./modules/catalogue/categories.service";
+import { ItemsService } from "./modules/catalogue/items.service";
+import { RatesController } from "./modules/rates/rates.controller";
+import { RatesService } from "./modules/rates/rates.service";
 
 @Module({
   imports: [
@@ -28,7 +34,7 @@ import { SystemController } from "./modules/system/system.controller";
     // general request ceiling per client; sensitive routes set their own tighter limits
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
   ],
-  controllers: [SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController],
+  controllers: [SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController],
   providers: [
     { provide: ENV, useFactory: () => loadEnv() },
     AuditService,
@@ -39,6 +45,10 @@ import { SystemController } from "./modules/system/system.controller";
     RolesService,
     EmployeesService,
     BusinessService,
+    CatalogueRepo,
+    CategoriesService,
+    ItemsService,
+    RatesService,
     // order matters: rate limit → CSRF → authentication & permissions
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
