@@ -1,0 +1,231 @@
+// One database = one business (installed per store). Branches live inside it.
+// Money and stock records (phase 1+) and the audit log are append-only: a database trigger
+// refuses UPDATE and DELETE on them (see migrations/*_append_only).
+
+generator client {
+  provider      = "prisma-client-js"
+  // native for dev machines; musl for the Alpine-based Docker image
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Business & setup ─────────────────────────
+
+/// Exactly one row (enforced by the unique `singleton` column).
+model Business {
+  id           String   @id @default(cuid())
+  singleton    Boolean  @unique @default(true)
+  nameAr       String
+  nameEn       String
+  logoPath     String?
+  brandColor   String   @default("#0f766e")
+  baseCurrency String
+  /// "ar" | "en"
+  defaultLocale String  @default("ar")
+  /// "latn" (0-9) | "arab" (٠-٩)
+  digits       String   @default("latn")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  nameAr    String
+  nameEn    String
+  addressAr String   @default("")
+  addressEn String   @default("")
+  phone     String   @default("")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  employeeRoles EmployeeRole[]
+  devices       Device[]
+}
+
+model Currency {
+  /// ISO 4217, e.g. USD, LBP
+  code         String  @id
+  nameAr       String
+  nameEn       String
+  symbol       String
+  /// digits after the decimal point: USD 2 (cents), LBP 0
+  minorUnits   Int
+  /// cash rounding step in minor units (LBP: 5000). 1 = no rounding.
+  roundingStep Int     @default(1)
+  isBase       Boolean @default(false)
+  active       Boolean @default(true)
+  sortOrder    Int     @default(0)
+}
+
+/// Typed settings live in code (src/modules/settings); this is only storage.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// ───────────────────────── Staff & access ─────────────────────────
+
+model Employee {
+  id                 String    @id @default(cuid())
+  /// stored lower-case; used to sign in
+  username           String    @unique
+  displayName        String
+  email              String?   @unique
+  passwordHash       String
+  /// short PIN for fast switching on a registered till (phase 1)
+  pinHash            String?
+  /// owners always hold every permission and can never be locked out
+  isOwner            Boolean   @default(false)
+  active             Boolean   @default(true)
+  locale             String?
+  theme              String?
+  mustChangePassword Boolean   @default(false)
+  passwordChangedAt  DateTime  @default(now())
+  failedLogins       Int       @default(0)
+  lockedUntil        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  roles     EmployeeRole[]
+  overrides EmployeePermissionOverride[]
+  sessions  Session[]
+}
+
+model Role {
+  id            String   @id @default(cuid())
+  nameAr        String
+  nameEn        String
+  descriptionAr String   @default("")
+  descriptionEn String   @default("")
+  /// starter template key (owner, manager, …); null for roles a store creates
+  template      String?
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  permissions RolePermission[]
+  employees   EmployeeRole[]
+}
+
+enum PermissionScope {
+  OWN
+  BRANCH
+  ALL
+}
+
+model RolePermission {
+  roleId String
+  /// a key from the permission catalogue in src/modules/access/catalogue.ts
+  key    String
+  /// meaning depends on the permission: basis points of a %, minor units of base currency, or a quantity
+  limit  BigInt?
+  scope  PermissionScope @default(BRANCH)
+  role   Role            @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, key])
+}
+
+model EmployeeRole {
+  id         String   @id @default(cuid())
+  employeeId String
+  roleId     String
+  /// null = the role applies in every branch
+  branchId   String?
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  branch     Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  // NULLS NOT DISTINCT is added in the migration so (employee, role, all-branches) is unique too
+  @@unique([employeeId, roleId, branchId])
+  @@index([roleId])
+}
+
+enum OverrideEffect {
+  GRANT
+  DENY
+}
+
+model EmployeePermissionOverride {
+  employeeId String
+  key        String
+  effect     OverrideEffect
+  limit      BigInt?
+  scope      PermissionScope @default(BRANCH)
+  employee   Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([employeeId, key])
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  /// SHA-256 of the random token in the cookie; the token itself is never stored
+  tokenHash  String    @unique
+  employeeId String
+  deviceId   String?
+  ip         String    @default("")
+  userAgent  String    @default("")
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId])
+  @@index([expiresAt])
+}
+
+/// A registered till. The sell screen and cash drawer only work on these (phase 1).
+model Device {
+  id             String    @id @default(cuid())
+  name           String
+  branchId       String
+  tokenHash      String    @unique
+  registeredById String
+  createdAt      DateTime  @default(now())
+  lastSeenAt     DateTime?
+  revokedAt      DateTime?
+  branch         Branch    @relation(fields: [branchId], references: [id], onDelete: Restrict)
+}
+
+model LoginAttempt {
+  id        BigInt   @id @default(autoincrement())
+  username  String
+  ip        String
+  ok        Boolean
+  createdAt DateTime @default(now())
+
+  @@index([username, createdAt])
+  @@index([ip, createdAt])
+}
+
+// ───────────────────────── Audit (append-only) ─────────────────────────
+
+model AuditEvent {
+  id        BigInt   @id @default(autoincrement())
+  at        DateTime @default(now())
+  actorId   String?
+  /// name at the time, so the log stays readable after renames
+  actorName String
+  /// machine name, e.g. role.update
+  action    String
+  entity    String
+  entityId  String?
+  branchId  String?
+  summary   String   @default("")
+  before    Json?
+  after     Json?
+  ip        String   @default("")
+  userAgent String   @default("")
+  deviceId  String?
+
+  @@index([at])
+  @@index([actorId, at])
+  @@index([entity, entityId])
+}
