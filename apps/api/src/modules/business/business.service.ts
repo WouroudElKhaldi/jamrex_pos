@@ -1,0 +1,76 @@
+import { Injectable } from "@nestjs/common";
+import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, CurrencyInput } from "@pos/shared";
+import { AppError } from "../../core/http/app-error";
+import { PrismaService } from "../../core/prisma/prisma.service";
+import { AuditService } from "../audit/audit.service";
+import { toBranchDto, toBusinessDto, toCurrencyDto } from "./business.mapper";
+
+@Injectable()
+export class BusinessService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async get(): Promise<BusinessDto> {
+    const b = await this.db.business.findFirst();
+    if (!b) throw new AppError("not_set_up");
+    return toBusinessDto(b);
+  }
+
+  update(input: BusinessInput): Promise<BusinessDto> {
+    return this.db.write(async (tx) => {
+      const before = await tx.business.findFirstOrThrow();
+      const after = await tx.business.update({ where: { id: before.id }, data: input });
+      await this.audit.record(tx, { action: "business.update", entity: "business", entityId: after.id, before: toBusinessDto(before), after: toBusinessDto(after) });
+      return toBusinessDto(after);
+    });
+  }
+
+  // ── Branches ──
+  async branches(): Promise<BranchDto[]> {
+    return (await this.db.branch.findMany({ orderBy: { createdAt: "asc" } })).map(toBranchDto);
+  }
+
+  createBranch(input: BranchInput): Promise<BranchDto> {
+    return this.db.write(async (tx) => {
+      const b = await tx.branch.create({ data: input });
+      await this.audit.record(tx, { action: "branch.create", entity: "branch", entityId: b.id, after: toBranchDto(b), summary: b.nameEn });
+      return toBranchDto(b);
+    });
+  }
+
+  updateBranch(id: string, input: BranchInput): Promise<BranchDto> {
+    return this.db.write(async (tx) => {
+      const before = await tx.branch.findUnique({ where: { id } });
+      if (!before) throw new AppError("not_found");
+      if (before.active && !input.active && (await tx.branch.count({ where: { active: true } })) <= 1)
+        throw new AppError("conflict", { active: ["last_active_branch"] });
+      const after = await tx.branch.update({ where: { id }, data: input });
+      await this.audit.record(tx, { action: "branch.update", entity: "branch", entityId: id, before: toBranchDto(before), after: toBranchDto(after) });
+      return toBranchDto(after);
+    });
+  }
+
+  // ── Currencies ──
+  async currencies(): Promise<CurrencyDto[]> {
+    return (await this.db.currency.findMany({ orderBy: { sortOrder: "asc" } })).map(toCurrencyDto);
+  }
+
+  /** Name, symbol and rounding can change; the base currency and its minor units never do (history depends on them). */
+  updateCurrency(code: string, input: CurrencyInput): Promise<CurrencyDto> {
+    return this.db.write(async (tx) => {
+      const before = await tx.currency.findUnique({ where: { code } });
+      if (!before) throw new AppError("not_found");
+      if (input.code !== code || input.minorUnits !== before.minorUnits)
+        throw new AppError("validation_failed", { minorUnits: ["immutable"] });
+      if (before.isBase && !input.active) throw new AppError("conflict", { active: ["base_currency"] });
+      const after = await tx.currency.update({
+        where: { code },
+        data: { nameAr: input.nameAr, nameEn: input.nameEn, symbol: input.symbol, roundingStep: input.roundingStep, active: input.active },
+      });
+      await this.audit.record(tx, { action: "currency.update", entity: "currency", entityId: code, before: toCurrencyDto(before), after: toCurrencyDto(after) });
+      return toCurrencyDto(after);
+    });
+  }
+}
