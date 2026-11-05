@@ -106,6 +106,7 @@ export const PERMISSIONS = [
   p({ key: "cash.transfer", module: "cash", ar: "تسليم الغلّة للخزنة", en: "Transfer takings to the safe", phase: 1 }),
   p({ key: "cash.safe", module: "cash", ar: "إدارة الخزنة", en: "Manage the safe", sensitive: true, phase: 1 }),
   p({ key: "cash.head_office", module: "cash", ar: "تحويل للإدارة", en: "Send cash to head office", sensitive: true, phase: 1 }),
+  p({ key: "cash.pay_other", module: "cash", ar: "دفع من البنك أو المحفظة أو جيبة المالك", en: "Record payments from bank, wallet or owner", sensitive: true, phase: 1 }),
   p({ key: "cash.advance", module: "cash", ar: "سلفة موظف", en: "Give a staff advance", limit: "amount", phase: 1 }),
   p({ key: "rate.set", module: "cash", ar: "تحديد سعر الصرف", en: "Set the exchange rate", sensitive: true, phase: 1 }),
 
