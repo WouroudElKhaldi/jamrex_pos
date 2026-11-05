@@ -46,7 +46,7 @@ function useNav(): { title?: string; items: NavItem[] }[] {
         { to: "/", label: t.nav.dashboard, icon: <LayoutDashboard className={i} /> },
         { to: "/sell", label: t.nav.sell, icon: <ShoppingCart className={i} />, soon: true },
         { to: "/products", label: t.nav.products, icon: <Package className={i} />, anyOf: ["items.view"] },
-        { to: "/inventory", label: t.nav.inventory, icon: <Boxes className={i} />, soon: true },
+        { to: "/inventory", label: t.nav.inventory, icon: <Boxes className={i} />, anyOf: ["stock.view"] },
         { to: "/cash", label: t.nav.cash, icon: <Banknote className={i} />, soon: true },
         { to: "/rates", label: t.nav.rates, icon: <TrendingUp className={i} /> },
         { to: "/customers", label: t.nav.customers, icon: <UsersRound className={i} />, soon: true },
