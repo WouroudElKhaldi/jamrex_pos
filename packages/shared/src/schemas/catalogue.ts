@@ -1,0 +1,88 @@
+import { z } from "zod";
+import { currencyCode, id, optionalText, text } from "./common.js";
+
+/** Barcodes and internal codes: letters, digits, dash, dot, underscore. Scanners send nothing else. */
+export const barcode = z
+  .string()
+  .trim()
+  .min(3)
+  .max(64)
+  .regex(/^[0-9A-Za-z._-]+$/, "invalid_barcode");
+
+/** Money in base minor units (USD cents), up to $10,000,000. */
+export const amountMinor = z.number().int().min(0).max(1_000_000_000);
+
+export const categoryInput = z.object({
+  nameAr: text(60),
+  nameEn: text(60),
+  sortOrder: z.number().int().min(0).max(10_000).default(0),
+  active: z.boolean().default(true),
+});
+export type CategoryInput = z.infer<typeof categoryInput>;
+
+export const packInput = z.object({
+  id: id.optional(),
+  kind: z.enum(["UNIT", "CARTON", "OTHER"]),
+  nameAr: text(40),
+  nameEn: text(40),
+  qtyBase: z.number().int().min(1).max(100_000),
+  active: z.boolean().default(true),
+  barcodes: z.array(barcode).max(20).default([]),
+  /** retail price of this pack in base minor units; null = not for sale on its own yet */
+  price: amountMinor.nullable(),
+});
+export type PackInput = z.infer<typeof packInput>;
+
+const imageUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((u) => u === "" || /^https:\/\/[^\s"'<>]+$/.test(u) || /^\/[^\s"'<>]*$/.test(u), "invalid_url")
+  .transform((u) => (u === "" ? null : u))
+  .nullable();
+
+export const itemInput = z
+  .object({
+    /** empty → the server assigns one */
+    code: z.union([barcode, z.literal("")]).default(""),
+    nameAr: text(120),
+    nameEn: text(120),
+    sizeAr: optionalText(30),
+    sizeEn: optionalText(30),
+    variantAr: optionalText(60),
+    variantEn: optionalText(60),
+    categoryId: id.nullable(),
+    imageUrl: imageUrl.default(null),
+    active: z.boolean().default(true),
+    trackStock: z.boolean().default(true),
+    lowStockLevel: z.number().int().min(0).max(1_000_000).nullable().default(null),
+    /** cost of ONE base unit, in milli-units of the base minor unit; null = leave unchanged */
+    costMilli: z.number().int().min(0).max(1_000_000_000_000).nullable().default(null),
+    packs: z.array(packInput).min(1).max(10),
+  })
+  .superRefine((v, ctx) => {
+    if (v.packs.filter((p) => p.qtyBase === 1).length !== 1)
+      ctx.addIssue({ code: "custom", path: ["packs"], message: "exactly_one_single" });
+    if (new Set(v.packs.map((p) => p.qtyBase)).size !== v.packs.length)
+      ctx.addIssue({ code: "custom", path: ["packs"], message: "duplicate_pack_size" });
+    const codes = v.packs.flatMap((p) => p.barcodes);
+    if (new Set(codes).size !== codes.length) ctx.addIssue({ code: "custom", path: ["packs"], message: "duplicate_barcode" });
+  });
+export type ItemInput = z.input<typeof itemInput>;
+export type ItemInputParsed = z.output<typeof itemInput>;
+
+export const itemQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  categoryId: id.optional(),
+  active: z.enum(["true", "false", "all"]).default("true"),
+  cursor: id.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type ItemQuery = z.infer<typeof itemQuery>;
+
+export const rateInput = z.object({
+  currencyCode,
+  perBaseMajor: z.number().int().min(1).max(1_000_000_000),
+  note: optionalText(200),
+});
+export type RateInput = z.infer<typeof rateInput>;
