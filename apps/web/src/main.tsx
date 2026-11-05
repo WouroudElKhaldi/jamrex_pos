@@ -1,0 +1,78 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import "./styles.css";
+import "./app/theme";
+import { ApiFailure } from "./lib/api";
+import { I18nProvider } from "./i18n/i18n";
+import { ToastProvider } from "./ui/toast";
+import { AppShell } from "./app/AppShell";
+import { AuthGate, RequirePermission, SetupGate } from "./app/gates";
+import { SetupWizard } from "./features/setup/SetupWizard";
+import { LoginPage } from "./features/auth/LoginPage";
+import { ChangePasswordPage } from "./features/auth/ChangePasswordPage";
+import { DashboardPage } from "./features/dashboard/DashboardPage";
+import { StaffPage } from "./features/access/StaffPage";
+import { RolesPage } from "./features/access/RolesPage";
+import { BranchesPage, BusinessSettingsPage, CurrenciesPage } from "./features/settings/SettingsPages";
+import { AuditPage } from "./features/audit/AuditPage";
+import { AccountPage } from "./features/account/AccountPage";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // never retry auth/permission failures; retry flaky network once
+      retry: (count, err) => !(err instanceof ApiFailure && err.status >= 400 && err.status < 500) && count < 1,
+      refetchOnWindowFocus: true,
+    },
+  },
+});
+
+const router = createBrowserRouter([
+  {
+    element: <SetupGate when="notSetUp" />,
+    children: [{ path: "/setup", element: <SetupWizard /> }],
+  },
+  {
+    element: <SetupGate when="setUp" />,
+    children: [
+      { path: "/login", element: <LoginPage /> },
+      {
+        element: <AuthGate passwordChange />,
+        children: [{ path: "/change-password", element: <ChangePasswordPage /> }],
+      },
+      {
+        element: <AuthGate />,
+        children: [
+          {
+            element: <AppShell />,
+            children: [
+              { index: true, element: <DashboardPage /> },
+              { path: "/staff", element: <RequirePermission anyOf={["staff.view"]}><StaffPage /></RequirePermission> },
+              { path: "/roles", element: <RequirePermission anyOf={["staff.view", "roles.manage"]}><RolesPage /></RequirePermission> },
+              { path: "/settings/business", element: <RequirePermission anyOf={["settings.manage"]}><BusinessSettingsPage /></RequirePermission> },
+              { path: "/settings/branches", element: <RequirePermission anyOf={["branches.manage"]}><BranchesPage /></RequirePermission> },
+              { path: "/settings/currencies", element: <RequirePermission anyOf={["settings.manage"]}><CurrenciesPage /></RequirePermission> },
+              { path: "/audit", element: <RequirePermission anyOf={["audit.view"]}><AuditPage /></RequirePermission> },
+              { path: "/account", element: <AccountPage /> },
+              { path: "*", element: <DashboardPage /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+]);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+);

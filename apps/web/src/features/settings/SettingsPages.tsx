@@ -1,0 +1,273 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, Plus } from "lucide-react";
+import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto } from "@pos/shared";
+import { api } from "@/lib/api";
+import { useErrorText } from "@/lib/errors";
+import { useI18n } from "@/i18n/i18n";
+import { Button, Field, Input, Select, Switch } from "@/ui/controls";
+import { Alert, Badge, Card, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { useToast } from "@/ui/toast";
+import { useCurrencies } from "../access/RolesPage";
+import { useBranches } from "../access/StaffPage";
+
+// ───────────── Business ─────────────
+
+export function BusinessSettingsPage() {
+  const { t } = useI18n();
+  const q = useQuery({ queryKey: ["business"], queryFn: () => api.get<BusinessDto>("/business") });
+  return (
+    <>
+      <PageHeader title={t.settings.businessTitle} subtitle={t.settings.businessSubtitle} />
+      {q.data ? <BusinessForm initial={q.data} /> : <Spinner />}
+    </>
+  );
+}
+
+function BusinessForm({ initial }: { initial: BusinessDto }) {
+  const { t } = useI18n();
+  const err = useErrorText();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [d, setD] = useState<BusinessInput>({
+    nameAr: initial.nameAr,
+    nameEn: initial.nameEn,
+    brandColor: initial.brandColor,
+    defaultLocale: initial.defaultLocale,
+    digits: initial.digits,
+  });
+  const save = useMutation({
+    mutationFn: () => api.put("/business", d),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["business"] });
+      await qc.invalidateQueries({ queryKey: ["me"] });
+      toast("ok", t.app.saved);
+    },
+  });
+
+  return (
+    <Card className="max-w-2xl p-6">
+      <div className="grid gap-5 sm:grid-cols-2">
+        {save.isError && <div className="sm:col-span-2"><Alert>{err.message(save.error)}</Alert></div>}
+        <Field label={t.setup.nameAr} error={err.field(save.error, "nameAr")}>
+          {(p) => <Input {...p} value={d.nameAr} onChange={(e) => setD({ ...d, nameAr: e.target.value })} dir="rtl" />}
+        </Field>
+        <Field label={t.setup.nameEn} error={err.field(save.error, "nameEn")}>
+          {(p) => <Input {...p} value={d.nameEn} onChange={(e) => setD({ ...d, nameEn: e.target.value })} dir="ltr" />}
+        </Field>
+        <Field label={t.settings.brandColor}>
+          {(p) => (
+            <div className="flex items-center gap-3">
+              <input {...p} type="color" value={d.brandColor} onChange={(e) => setD({ ...d, brandColor: e.target.value })} className="h-10 w-16 cursor-pointer rounded-lg border border-line bg-surface" />
+              <code className="text-sm text-ink-2" dir="ltr">{d.brandColor}</code>
+            </div>
+          )}
+        </Field>
+        <Field label={t.settings.defaultLocale}>
+          {(p) => (
+            <Select {...p} value={d.defaultLocale} onChange={(e) => setD({ ...d, defaultLocale: e.target.value as "ar" | "en" })}>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </Select>
+          )}
+        </Field>
+        <Field label={t.settings.digits}>
+          {(p) => (
+            <Select {...p} value={d.digits} onChange={(e) => setD({ ...d, digits: e.target.value as "latn" | "arab" })}>
+              <option value="latn">{t.settings.latn}</option>
+              <option value="arab">{t.settings.arab}</option>
+            </Select>
+          )}
+        </Field>
+      </div>
+      <div className="mt-6 flex justify-end">
+        <Button onClick={() => save.mutate()} loading={save.isPending}>
+          {t.app.save}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+// ───────────── Branches ─────────────
+
+type BranchDraft = BranchInput & { id?: string };
+const blankBranch = (): BranchDraft => ({ code: "", nameAr: "", nameEn: "", addressAr: "", addressEn: "", phone: "", active: true });
+
+export function BranchesPage() {
+  const { t, pick } = useI18n();
+  const branches = useBranches();
+  const [draft, setDraft] = useState<BranchDraft | null>(null);
+  return (
+    <>
+      <PageHeader
+        title={t.settings.branchesTitle}
+        subtitle={t.settings.branchesSubtitle}
+        actions={<Button icon={<Plus className="size-4" />} onClick={() => setDraft(blankBranch())}>{t.settings.addBranch}</Button>}
+      />
+      {branches.isPending ? (
+        <Spinner />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {branches.data?.map((b) => (
+            <button key={b.id} className="text-start" onClick={() => setDraft({ ...b })}>
+              <Card className="flex items-start gap-4 p-5 transition hover:border-brand">
+                <div className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand">
+                  <Building2 className="size-5" />
+                </div>
+                <div className="flex-1">
+                  <p className="flex items-center gap-2 font-semibold text-ink">
+                    {pick(b)} <Badge dir="ltr">{b.code}</Badge>
+                    {!b.active && <Badge tone="warn">{t.app.inactive}</Badge>}
+                  </p>
+                  <p className="mt-1 text-sm text-ink-2">{pick({ nameAr: b.addressAr, nameEn: b.addressEn }) || "—"}</p>
+                  {b.phone && <p className="mt-1 text-sm text-ink-3" dir="ltr">{b.phone}</p>}
+                </div>
+              </Card>
+            </button>
+          ))}
+        </div>
+      )}
+      {draft && <BranchEditor draft={draft} onClose={() => setDraft(null)} />}
+    </>
+  );
+}
+
+function BranchEditor({ draft, onClose }: { draft: BranchDraft; onClose(): void }) {
+  const { t } = useI18n();
+  const err = useErrorText();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [d, setD] = useState<BranchDraft>(draft);
+  const save = useMutation({
+    mutationFn: () => {
+      const { id, ...body } = d;
+      return id ? api.put<BranchDto>(`/branches/${id}`, body) : api.post<BranchDto>("/branches", body);
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["branches"] });
+      await qc.invalidateQueries({ queryKey: ["me"] });
+      toast("ok", t.app.saved);
+      onClose();
+    },
+  });
+  const text = (k: keyof BranchInput, label: string, dir: "rtl" | "ltr" = "rtl") => (
+    <Field label={label} error={err.field(save.error, k)}>
+      {(p) => <Input {...p} value={String(d[k])} onChange={(e) => setD({ ...d, [k]: k === "code" ? e.target.value.toUpperCase() : e.target.value })} dir={dir} />}
+    </Field>
+  );
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={d.id ? t.app.edit : t.settings.addBranch}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button>
+          <Button onClick={() => save.mutate()} loading={save.isPending}>{t.app.save}</Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {save.isError && <Alert>{err.message(save.error)}</Alert>}
+        {text("code", t.settings.code, "ltr")}
+        {text("nameAr", t.setup.branchNameAr)}
+        {text("nameEn", t.setup.branchNameEn, "ltr")}
+        {text("addressAr", t.settings.addressAr)}
+        {text("addressEn", t.settings.addressEn, "ltr")}
+        {text("phone", t.settings.phone, "ltr")}
+        <Switch checked={d.active} onChange={(active) => setD({ ...d, active })} label={t.app.active} />
+      </div>
+    </Sheet>
+  );
+}
+
+// ───────────── Currencies ─────────────
+
+export function CurrenciesPage() {
+  const { t, pick, number } = useI18n();
+  const currencies = useCurrencies();
+  const [edit, setEdit] = useState<CurrencyDto | null>(null);
+  return (
+    <>
+      <PageHeader title={t.settings.currenciesTitle} subtitle={t.settings.currenciesSubtitle} />
+      {currencies.isPending ? (
+        <Spinner />
+      ) : (
+        <Card className="overflow-hidden">
+          <ul className="divide-y divide-line">
+            {currencies.data?.map((c) => (
+              <li key={c.code}>
+                <button onClick={() => setEdit(c)} className="flex w-full items-center gap-4 px-5 py-4 text-start hover:bg-surface-2">
+                  <span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-lg font-bold text-brand">{c.symbol}</span>
+                  <div className="flex-1">
+                    <p className="flex items-center gap-2 font-medium text-ink">
+                      {pick(c)} <Badge dir="ltr">{c.code}</Badge>
+                      {c.isBase && <Badge tone="brand">{t.settings.base}</Badge>}
+                      {!c.active && <Badge tone="warn">{t.app.inactive}</Badge>}
+                    </p>
+                  </div>
+                  <span className="text-sm text-ink-2">
+                    {t.settings.roundingStep}: {c.roundingStep > 1 ? `${number(c.roundingStep)} ${c.symbol}` : t.settings.noRounding}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {edit && <CurrencyEditor currency={edit} onClose={() => setEdit(null)} />}
+    </>
+  );
+}
+
+function CurrencyEditor({ currency, onClose }: { currency: CurrencyDto; onClose(): void }) {
+  const { t } = useI18n();
+  const err = useErrorText();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [d, setD] = useState(currency);
+  const save = useMutation({
+    mutationFn: () =>
+      api.put(`/currencies/${currency.code}`, {
+        code: d.code,
+        nameAr: d.nameAr,
+        nameEn: d.nameEn,
+        symbol: d.symbol,
+        minorUnits: d.minorUnits,
+        roundingStep: d.roundingStep,
+        active: d.active,
+      }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["currencies"] });
+      toast("ok", t.app.saved);
+      onClose();
+    },
+  });
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={`${currency.code}`}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button>
+          <Button onClick={() => save.mutate()} loading={save.isPending}>{t.app.save}</Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {save.isError && <Alert>{err.message(save.error)}</Alert>}
+        <Field label={t.settings.nameAr}>{(p) => <Input {...p} value={d.nameAr} onChange={(e) => setD({ ...d, nameAr: e.target.value })} dir="rtl" />}</Field>
+        <Field label={t.settings.nameEn}>{(p) => <Input {...p} value={d.nameEn} onChange={(e) => setD({ ...d, nameEn: e.target.value })} dir="ltr" />}</Field>
+        <Field label={t.settings.symbol}>{(p) => <Input {...p} value={d.symbol} onChange={(e) => setD({ ...d, symbol: e.target.value })} />}</Field>
+        <Field label={t.settings.roundingStep} error={err.field(save.error, "roundingStep")}>
+          {(p) => (
+            <Input {...p} inputMode="numeric" dir="ltr" value={String(d.roundingStep)} onChange={(e) => setD({ ...d, roundingStep: Number(e.target.value.replace(/\D/g, "")) || 1 })} />
+          )}
+        </Field>
+        {!d.isBase && <Switch checked={d.active} onChange={(active) => setD({ ...d, active })} label={t.app.active} />}
+      </div>
+    </Sheet>
+  );
+}
