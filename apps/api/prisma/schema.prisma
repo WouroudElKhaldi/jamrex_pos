@@ -441,3 +441,137 @@ model Location {
 
   @@index([branchId])
 }
+
+// ───────────────────────── Numbering ─────────────────────────
+
+/// Gap-free document numbers (receipts, sales, expenses…), one counter per key and branch.
+/// Taken inside the same transaction as the document, so a failed save never burns a number.
+model NumberSequence {
+  key      String
+  branchId String
+  next     Int    @default(1)
+
+  @@id([key, branchId])
+}
+
+// ───────────────────────── Stock ledger ─────────────────────────
+
+enum StockForm {
+  /// inside unopened cartons (what a wholesale buyer wants)
+  SEALED
+  /// single units on a shelf
+  LOOSE
+}
+
+enum StockMoveKind {
+  OPENING
+  RECEIVE
+  SALE
+  RETURN
+  VOID
+  ADJUST
+  TRANSFER
+  REPACK
+  DELIVERY
+}
+
+/// APPEND-ONLY. Every change to stock, in base units (+ in, − out). Stock on hand is the sum.
+/// A transfer or a carton opening is two rows sharing a groupId, summing to zero.
+model StockMove {
+  id            BigInt        @id @default(autoincrement())
+  at            DateTime      @default(now())
+  branchId      String
+  locationId    String
+  itemId        String
+  form          StockForm
+  qtyBase       Int
+  kind          StockMoveKind
+  /// cost of one base unit at the time, in milli-minor units (for valuation and margin)
+  unitCostMilli Int?
+  /// e.g. "count", "damaged", "expired" for adjustments
+  reason        String        @default("")
+  note          String        @default("")
+  refType       String?
+  refId         String?
+  groupId       String?
+  actorId       String?
+  actorName     String
+
+  @@index([itemId, locationId, form])
+  @@index([locationId])
+  @@index([refType, refId])
+  @@index([at])
+}
+
+/// A delivery of goods from head office or a supplier. The header never changes after saving.
+model GoodsReceipt {
+  id        String   @id @default(cuid())
+  branchId  String
+  number    Int
+  /// head office, a supplier name… (suppliers become records in phase 2)
+  source    String   @default("")
+  reference String   @default("")
+  note      String   @default("")
+  actorId   String?
+  actorName String
+  at        DateTime @default(now())
+
+  lines GoodsReceiptLine[]
+
+  @@unique([branchId, number])
+}
+
+model GoodsReceiptLine {
+  id            String       @id @default(cuid())
+  receiptId     String
+  itemId        String
+  packId        String
+  /// number of packs received (e.g. 5 cartons)
+  qtyPacks      Int
+  /// the pack's size at the time
+  qtyBase       Int
+  locationId    String
+  form          StockForm
+  /// cost of ONE base unit, milli-minor units
+  unitCostMilli Int
+  receipt       GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+}
+
+enum StockCountStatus {
+  OPEN
+  APPROVED
+  CANCELLED
+}
+
+/// A stocktake of one location. Counted lines are entered while OPEN; approving writes the
+/// differences as ADJUST moves (reason "count").
+model StockCount {
+  id           String           @id @default(cuid())
+  branchId     String
+  locationId   String
+  status       StockCountStatus @default(OPEN)
+  note         String           @default("")
+  startedById  String
+  startedBy    String
+  startedAt    DateTime         @default(now())
+  approvedById String?
+  approvedBy   String?
+  approvedAt   DateTime?
+
+  lines StockCountLine[]
+}
+
+model StockCountLine {
+  countId   String
+  itemId    String
+  form      StockForm
+  /// counted quantity in base units
+  counted   Int
+  /// what the ledger said when this line was saved (shown, then recomputed at approval)
+  expected  Int
+  countedBy String
+  at        DateTime   @default(now())
+  count     StockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+
+  @@id([countId, itemId, form])
+}
