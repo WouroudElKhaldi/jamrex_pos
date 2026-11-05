@@ -85,3 +85,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Printing a receipt: only the receipt, at thermal-paper width. */
+@media print {
+  body * { visibility: hidden; }
+  .receipt, .receipt * { visibility: visible; }
+  .receipt { position: absolute; inset: 0 auto auto 0; width: 80mm; border: 0; border-radius: 0; padding: 0; }
+  @page { size: 80mm auto; margin: 2mm; }
+}
