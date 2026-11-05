@@ -1,6 +1,10 @@
 // One database = one business (installed per store). Branches live inside it.
-// Money and stock records (phase 1+) and the audit log are append-only: a database trigger
-// refuses UPDATE and DELETE on them (see migrations/*_append_only).
+//
+// APPEND-ONLY TABLES. Money, stock, price, cost, rate and audit records are never changed or
+// removed; corrections are new rows. Every such table needs, in its migration:
+//   1. the forbid_mutation() triggers (BEFORE UPDATE OR DELETE, BEFORE TRUNCATE), and
+//   2. REVOKE UPDATE, DELETE, TRUNCATE ... FROM pos_app (inside the pos_app-exists guard).
+// Current values (today's price, stock on hand, cash in a drawer) are always computed from them.
 
 generator client {
   provider      = "prisma-client-js"
@@ -17,19 +21,19 @@ datasource db {
 
 /// Exactly one row (enforced by the unique `singleton` column).
 model Business {
-  id           String   @id @default(cuid())
-  singleton    Boolean  @unique @default(true)
-  nameAr       String
-  nameEn       String
-  logoPath     String?
-  brandColor   String   @default("#0f766e")
-  baseCurrency String
+  id            String   @id @default(cuid())
+  singleton     Boolean  @unique @default(true)
+  nameAr        String
+  nameEn        String
+  logoPath      String?
+  brandColor    String   @default("#0f766e")
+  baseCurrency  String
   /// "ar" | "en"
-  defaultLocale String  @default("ar")
+  defaultLocale String   @default("ar")
   /// "latn" (0-9) | "arab" (٠-٩)
-  digits       String   @default("latn")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  digits        String   @default("latn")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model Branch {
@@ -228,4 +232,212 @@ model AuditEvent {
   @@index([at])
   @@index([actorId, at])
   @@index([entity, entityId])
+}
+
+// ───────────────────────── Catalogue ─────────────────────────
+
+model Category {
+  id        String   @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  /// stable key from an import source, e.g. "miniyeh:category:<id>"
+  sourceKey String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items Item[]
+}
+
+enum BundleMode {
+  /// arrives packed as its own product with its own stock
+  PREPACKED
+  /// put together at the counter: selling it removes each part from stock
+  ASSEMBLED
+}
+
+/// One sellable thing: a product in one size and one scent/colour. Stock is counted per item, in base units.
+model Item {
+  id            String      @id @default(cuid())
+  /// internal code, unique; printed on labels when there is no barcode
+  code          String      @unique
+  nameAr        String
+  nameEn        String
+  /// e.g. "750 ml", "4 kg"
+  sizeAr        String      @default("")
+  sizeEn        String      @default("")
+  /// e.g. a scent or colour
+  variantAr     String      @default("")
+  variantEn     String      @default("")
+  categoryId    String?
+  imageUrl      String?
+  active        Boolean     @default(true)
+  trackStock    Boolean     @default(true)
+  /// low-stock warning level, in base units; null = no warning
+  lowStockLevel Int?
+  bundleMode    BundleMode?
+  /// normalised Arabic + English names, code and barcodes, for forgiving search
+  searchText    String      @default("")
+  /// stable key from an import source, e.g. "miniyeh:variant:<id>"
+  sourceKey     String?     @unique
+  /// names the branch corrected by hand; an import never overwrites them
+  namesLocked   Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  packs       Pack[]
+  bundleParts BundlePart[] @relation("bundle")
+  partOf      BundlePart[] @relation("part")
+  costs       CostChange[]
+
+  @@index([categoryId])
+  @@index([active])
+}
+
+enum PackKind {
+  UNIT
+  CARTON
+  OTHER
+}
+
+/// A way an item is sold: a single (1 base unit) or a carton (N base units).
+model Pack {
+  id      String   @id @default(cuid())
+  itemId  String
+  kind    PackKind
+  nameAr  String
+  nameEn  String
+  /// how many base units this pack holds (single = 1)
+  qtyBase Int
+  active  Boolean  @default(true)
+  item    Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  barcodes Barcode[]
+  prices   PriceChange[]
+
+  @@unique([itemId, qtyBase])
+}
+
+/// A scanned code resolves to exactly one pack: so a scan knows the item AND bottle-or-carton.
+model Barcode {
+  code      String   @id
+  packId    String
+  createdAt DateTime @default(now())
+  pack      Pack     @relation(fields: [packId], references: [id], onDelete: Cascade)
+
+  @@index([packId])
+}
+
+model BundlePart {
+  bundleId String
+  partId   String
+  /// base units of the part in one bundle
+  qtyBase  Int
+  bundle   Item   @relation("bundle", fields: [bundleId], references: [id], onDelete: Cascade)
+  part     Item   @relation("part", fields: [partId], references: [id], onDelete: Restrict)
+
+  @@id([bundleId, partId])
+}
+
+model PriceList {
+  id         String   @id @default(cuid())
+  nameAr     String
+  nameEn     String
+  /// exactly one list is the retail list (enforced by a partial unique index)
+  isRetail   Boolean  @default(false)
+  /// default rule: retail minus this many basis points (1000 = 10%); per-pack prices override it
+  discountBp Int      @default(0)
+  /// minimum quantity in base units for this list to apply (phase 2)
+  minQtyBase Int      @default(1)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  prices PriceChange[]
+}
+
+/// APPEND-ONLY. A price set for a pack in a price list. The current price is the newest row.
+model PriceChange {
+  id          BigInt    @id @default(autoincrement())
+  packId      String
+  priceListId String
+  /// base currency minor units (USD cents); null = remove the override (fall back to the list rule)
+  amount      Int?
+  actorId     String?
+  actorName   String
+  reason      String    @default("")
+  /// "manual" | "import"
+  source      String    @default("manual")
+  at          DateTime  @default(now())
+  pack        Pack      @relation(fields: [packId], references: [id], onDelete: Restrict)
+  priceList   PriceList @relation(fields: [priceListId], references: [id], onDelete: Restrict)
+
+  @@index([packId, priceListId, id])
+}
+
+/// APPEND-ONLY. Cost of ONE base unit, in thousandths of a base minor unit (milli-cents), so a
+/// carton cost split into units or a moving average never loses precision.
+model CostChange {
+  id        BigInt   @id @default(autoincrement())
+  itemId    String
+  costMilli Int
+  actorId   String?
+  actorName String
+  /// "manual" | "receipt" | "import"
+  source    String   @default("manual")
+  reason    String   @default("")
+  at        DateTime @default(now())
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, id])
+}
+
+// ───────────────────────── Exchange rates ─────────────────────────
+
+enum RateEventKind {
+  /// a new rate
+  SET
+  /// a manager confirmed the current rate is still right (the morning check)
+  CONFIRM
+}
+
+/// APPEND-ONLY. Every rate and every confirmation, with who and when. The newest row per currency is current.
+model RateChange {
+  id           BigInt        @id @default(autoincrement())
+  currencyCode String
+  /// minor units of this currency per ONE major unit of the base currency (LBP: 89500 per $1)
+  perBaseMajor Int
+  kind         RateEventKind @default(SET)
+  actorId      String?
+  actorName    String
+  note         String        @default("")
+  at           DateTime      @default(now())
+
+  @@index([currencyCode, id])
+}
+
+// ───────────────────────── Stock locations ─────────────────────────
+
+enum LocationKind {
+  BACKROOM
+  FLOOR
+  VAN
+  OTHER
+}
+
+model Location {
+  id             String       @id @default(cuid())
+  branchId       String
+  kind           LocationKind
+  nameAr         String
+  nameEn         String
+  /// the rep whose van this is
+  employeeId     String?
+  /// sales at the till take stock from here
+  isSalesDefault Boolean      @default(false)
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+
+  @@index([branchId])
 }
