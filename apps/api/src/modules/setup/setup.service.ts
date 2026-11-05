@@ -6,6 +6,7 @@ import { PrismaService } from "../../core/prisma/prisma.service";
 import { hashPassword } from "../../core/security/password";
 import { AuditService } from "../audit/audit.service";
 import { SessionService } from "../auth/session.service";
+import { createDefaultLocations } from "../business/business.service";
 
 @Injectable()
 export class SetupService {
@@ -42,6 +43,7 @@ export class SetupService {
         data: input.currencies.map((c, i) => ({ ...c, isBase: c.code === input.baseCurrency, sortOrder: i })),
       });
       const branch = await tx.branch.create({ data: input.branch });
+      await createDefaultLocations(tx, branch.id);
 
       for (const t of ROLE_TEMPLATES) {
         await tx.role.create({
