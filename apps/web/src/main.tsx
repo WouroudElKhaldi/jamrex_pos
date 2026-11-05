@@ -18,6 +18,8 @@ import { RolesPage } from "./features/access/RolesPage";
 import { BranchesPage, BusinessSettingsPage, CurrenciesPage } from "./features/settings/SettingsPages";
 import { AuditPage } from "./features/audit/AuditPage";
 import { AccountPage } from "./features/account/AccountPage";
+import { ProductsPage } from "./features/products/ProductsPage";
+import { RatesPage } from "./features/rates/RatesPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -55,6 +57,8 @@ const router = createBrowserRouter([
               { path: "/settings/branches", element: <RequirePermission anyOf={["branches.manage"]}><BranchesPage /></RequirePermission> },
               { path: "/settings/currencies", element: <RequirePermission anyOf={["settings.manage"]}><CurrenciesPage /></RequirePermission> },
               { path: "/audit", element: <RequirePermission anyOf={["audit.view"]}><AuditPage /></RequirePermission> },
+              { path: "/products", element: <RequirePermission anyOf={["items.view"]}><ProductsPage /></RequirePermission> },
+              { path: "/rates", element: <RatesPage /> },
               { path: "/account", element: <AccountPage /> },
               { path: "*", element: <DashboardPage /> },
             ],
