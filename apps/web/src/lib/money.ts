@@ -19,8 +19,10 @@ export function useMoney() {
     (minor: number | null | undefined, code?: string) => {
       const c = code ? byCode.get(code) : base;
       if (minor === null || minor === undefined || !c) return "—";
-      const n = formatAmount(minor, c.minorUnits);
-      return c.symbol === "$" ? `$${n}` : `${n} ${c.symbol}`;
+      // the sign goes before the symbol: -$1,499.44, not $-1,499.44
+      const sign = minor < 0 ? "-" : "";
+      const n = formatAmount(Math.abs(minor), c.minorUnits);
+      return c.symbol === "$" ? `${sign}$${n}` : `${sign}${n} ${c.symbol}`;
     },
     [base, byCode],
   );
