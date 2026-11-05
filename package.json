@@ -1,0 +1,29 @@
+{
+  "name": "pos",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "db:dev": "node dev/db.mjs",
+    "build:shared": "npm run build -w @pos/shared",
+    "dev:api": "npm run build:shared && npm run dev -w @pos/api",
+    "dev:web": "npm run build:shared && npm run dev -w @pos/web",
+    "build": "npm run build -w @pos/shared && npm run build -w @pos/api && npm run build -w @pos/web",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build:shared && npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^18.4.0-beta.17",
+    "typescript": "^5.8.0"
+  },
+  "allowScripts": {
+    "@embedded-postgres/windows-x64@18.4.0-beta.17": true,
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "esbuild@0.28.2": true,
+    "prisma@6.19.3": true
+  }
+}

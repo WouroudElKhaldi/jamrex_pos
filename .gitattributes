@@ -1,0 +1,6 @@
+# LF everywhere: shell scripts run inside Linux containers and break with CRLF.
+* text=auto eol=lf
+*.sh text eol=lf
+*.woff binary
+*.woff2 binary
+*.png binary
