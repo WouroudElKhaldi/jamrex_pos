@@ -198,3 +198,81 @@ export interface LocationDto {
   isSalesDefault: boolean;
   active: boolean;
 }
+
+// ───────────── Stock ─────────────
+
+export interface StockItemRef {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  sizeAr: string;
+  sizeEn: string;
+  variantAr: string;
+  variantEn: string;
+  lowStockLevel: number | null;
+  /** size of the item's carton pack, if it has one */
+  perCarton: number | null;
+  /** the carton pack's id, for opening cartons */
+  cartonPackId: string | null;
+}
+
+export interface StockAtLocation {
+  locationId: string;
+  sealed: number;
+  loose: number;
+}
+
+export type StockAlert = "OUT" | "LOW" | "RESTOCK";
+
+export interface StockLevelDto {
+  item: StockItemRef;
+  locations: StockAtLocation[];
+  total: number;
+  /** OUT: nothing anywhere · LOW: under the warning level · RESTOCK: shop floor empty, back room has some */
+  alert: StockAlert | null;
+}
+
+export interface StockMoveDto {
+  id: string;
+  at: string;
+  locationId: string;
+  form: "SEALED" | "LOOSE";
+  qtyBase: number;
+  kind: string;
+  reason: string;
+  note: string;
+  refType: string | null;
+  refId: string | null;
+  actorName: string;
+}
+
+export interface GoodsReceiptDto {
+  id: string;
+  number: number;
+  source: string;
+  reference: string;
+  note: string;
+  actorName: string;
+  at: string;
+  lines: { itemId: string; packId: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number }[];
+}
+
+export interface StockCountDto {
+  id: string;
+  locationId: string;
+  status: "OPEN" | "APPROVED" | "CANCELLED";
+  note: string;
+  startedBy: string;
+  startedAt: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  lines: {
+    itemId: string;
+    item: Pick<StockItemRef, "nameAr" | "nameEn" | "sizeAr" | "sizeEn" | "variantAr" | "variantEn">;
+    form: "SEALED" | "LOOSE";
+    counted: number;
+    expected: number;
+    countedBy: string;
+  }[];
+}
