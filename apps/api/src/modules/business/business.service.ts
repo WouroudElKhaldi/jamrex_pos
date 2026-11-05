@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, CurrencyInput } from "@pos/shared";
+import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, CurrencyInput, LocationDto } from "@pos/shared";
 import { AppError } from "../../core/http/app-error";
-import { PrismaService } from "../../core/prisma/prisma.service";
+import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
 import { toBranchDto, toBusinessDto, toCurrencyDto } from "./business.mapper";
 
@@ -35,6 +35,7 @@ export class BusinessService {
   createBranch(input: BranchInput): Promise<BranchDto> {
     return this.db.write(async (tx) => {
       const b = await tx.branch.create({ data: input });
+      await createDefaultLocations(tx, b.id);
       await this.audit.record(tx, { action: "branch.create", entity: "branch", entityId: b.id, after: toBranchDto(b), summary: b.nameEn });
       return toBranchDto(b);
     });
@@ -50,6 +51,12 @@ export class BusinessService {
       await this.audit.record(tx, { action: "branch.update", entity: "branch", entityId: id, before: toBranchDto(before), after: toBranchDto(after) });
       return toBranchDto(after);
     });
+  }
+
+  // ── Stock locations ──
+  async locations(branchId?: string): Promise<LocationDto[]> {
+    const rows = await this.db.location.findMany({ where: branchId ? { branchId } : {}, orderBy: [{ branchId: "asc" }, { kind: "asc" }] });
+    return rows.map((l) => ({ id: l.id, branchId: l.branchId, kind: l.kind, nameAr: l.nameAr, nameEn: l.nameEn, isSalesDefault: l.isSalesDefault, active: l.active }));
   }
 
   // ── Currencies ──
@@ -73,4 +80,14 @@ export class BusinessService {
       return toCurrencyDto(after);
     });
   }
+}
+
+/** Every branch starts with a back room and a shop floor; till sales take stock from the floor. */
+export async function createDefaultLocations(tx: Tx, branchId: string): Promise<void> {
+  await tx.location.createMany({
+    data: [
+      { branchId, kind: "FLOOR", nameAr: "المحل", nameEn: "Shop floor", isSalesDefault: true },
+      { branchId, kind: "BACKROOM", nameAr: "المستودع", nameEn: "Back room" },
+    ],
+  });
 }

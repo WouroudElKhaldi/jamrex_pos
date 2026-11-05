@@ -1,9 +1,11 @@
-import { Controller, Get, Param, Post, Put } from "@nestjs/common";
+import { Controller, Get, Param, Post, Put, Query } from "@nestjs/common";
 import {
   branchInput,
   businessInput,
   currencyCode,
   currencyInput,
+  id as idSchema,
+  type LocationDto,
   type BranchDto,
   type BranchInput,
   type BusinessDto,
@@ -45,6 +47,11 @@ export class BusinessController {
   @Put("branches/:id")
   updateBranch(@IdParam() id: string, @ZBody(branchInput) input: BranchInput): Promise<BranchDto> {
     return this.business.updateBranch(id, input);
+  }
+
+  @Get("locations")
+  locations(@Query("branchId") branchId?: string): Promise<LocationDto[]> {
+    return this.business.locations(branchId ? idSchema.parse(branchId) : undefined);
   }
 
   @Get("currencies")
