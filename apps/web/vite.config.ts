@@ -5,7 +5,14 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: {
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // the web app compiles the shared package from source: edits show up instantly through hot
+      // reload, and there is no built copy that can go stale
+      "@pos/shared": fileURLToPath(new URL("../../packages/shared/src/index.ts", import.meta.url)),
+    },
+  },
   server: {
     port: 3100,
     strictPort: true,
