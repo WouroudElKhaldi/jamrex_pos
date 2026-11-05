@@ -1,0 +1,44 @@
+# Development setup
+
+Local development only. Production installs use the Docker bundle in `deploy/`.
+
+## Run
+
+```bash
+npm install
+npm run db:dev                        # terminal 1: embedded Postgres on localhost:5434
+cp apps/api/.env.example apps/api/.env   # then set SESSION_SECRET (48+ random chars)
+npm run db:deploy -w @pos/api         # apply migrations
+npm run dev:api                       # terminal 2: API on 127.0.0.1:3101
+npm run dev:web                       # terminal 3: web on http://localhost:3100 (proxies /api)
+```
+
+Open http://localhost:3100. A fresh database opens the setup wizard.
+
+## Test accounts in the local dev database
+
+Created during development on this machine's dev database only (`dev/data`, git-ignored).
+Never use these anywhere else.
+
+Open http://localhost:3100 (any browser on this PC). One account per starter role, all branches.
+
+| Role | Name | Username | Password |
+|---|---|---|---|
+| Owner (مالك) | Owner | `owner` | `Dev-Shop-pass-2026` |
+| Manager (مدير) | Sami | `sami` | `Dev-Manager-pass-26` |
+| Accountant (محاسب) | Lina | `lina` | `Dev-Accountant-pass-26` |
+| Supervisor (مشرف) | Karim | `karim` | `Dev-Supervisor-pass-26` |
+| Cashier (كاشير) | Rana | `rana` | `Cashier-own-pass-26` |
+| Stock keeper (أمين مستودع) | Omar | `omar` | `Dev-Stock-pass-2026` |
+| Sales rep (موزّع) | Hadi | `hadi` | `Dev-SalesRep-pass-26` |
+
+Every account except `owner` was created (or reset) by the owner, so its password is
+**temporary**: the first sign-in asks for a new one. If you change it, update this table.
+5 wrong passwords lock an account; the owner unlocks it with Employees → New password.
+
+## Tests
+
+```bash
+npm test          # shared permission resolver + API security primitives
+npm run typecheck # all workspaces
+```
