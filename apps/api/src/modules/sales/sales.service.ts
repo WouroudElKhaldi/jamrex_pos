@@ -1,0 +1,331 @@
+import { Injectable } from "@nestjs/common";
+import type { Prisma, Sale, SaleLine, SaleVoid } from "@prisma/client";
+import {
+  asBase,
+  effectiveDiscountBp,
+  priceCart,
+  roundingToMilli,
+  settle,
+  withinLimit,
+  type HeldSaleDto,
+  type HoldInput,
+  type PricedCurrency,
+  type SaleDto,
+  type SaleInput,
+  type SalesQuery,
+  type TillStateDto,
+} from "@pos/shared";
+import { RequestContextStore } from "../../core/context/request-context";
+import { AppError } from "../../core/http/app-error";
+import { nextNumber } from "../../core/numbering";
+import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
+import { AccessService } from "../access/access.service";
+import { AuditService } from "../audit/audit.service";
+import { CashLedger } from "../cash/cash.ledger";
+import { dayAfter, dayStart } from "../cash/cash.service";
+import { CatalogueRepo, RETAIL_LIST } from "../catalogue/catalogue.repo";
+import { RatesService } from "../rates/rates.service";
+import { StockLedger, type MoveSpec } from "../stock/stock.ledger";
+
+type SaleRow = Sale & { lines: SaleLine[]; voids: SaleVoid[] };
+const asRecord = (j: Prisma.JsonValue): Record<string, number> => (j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, number>) : {});
+
+@Injectable()
+export class SalesService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly catalogue: CatalogueRepo,
+    private readonly stock: StockLedger,
+    private readonly cash: CashLedger,
+    private readonly rates: RatesService,
+    private readonly access: AccessService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private ctx() {
+    const ctx = RequestContextStore.get();
+    if (!ctx.branchId) throw new AppError("forbidden", { _: ["no_branch"] });
+    return { branchId: ctx.branchId, actor: ctx.actor! };
+  }
+
+  private async grants() {
+    const ctx = RequestContextStore.get();
+    ctx.permissions ??= await this.access.effective(ctx.actor!.employeeId, ctx.branchId);
+    return ctx.permissions;
+  }
+
+  private toDto(s: SaleRow): SaleDto {
+    const v = s.voids[0];
+    return {
+      id: s.id,
+      number: s.number,
+      at: s.at.toISOString(),
+      shiftId: s.shiftId,
+      employeeName: s.employeeName,
+      lines: s.lines.map((l) => ({
+        itemId: l.itemId,
+        packId: l.packId,
+        nameAr: l.nameAr,
+        nameEn: l.nameEn,
+        qty: l.qty,
+        qtyBase: l.qtyBase,
+        unitPrice: l.unitPrice,
+        discountBp: l.discountBp,
+        lineTotal: l.lineTotal,
+      })),
+      subtotal: s.subtotal,
+      discount: s.discount,
+      total: s.total,
+      discountBp: s.discountBp,
+      rates: asRecord(s.rates),
+      tendered: asRecord(s.tendered),
+      change: asRecord(s.change),
+      roundingMilli: s.roundingMilli,
+      approvedBy: s.approvedBy,
+      voided: v ? { reason: v.reason, actorName: v.actorName, at: v.at.toISOString() } : null,
+    };
+  }
+
+  private async load(id: string): Promise<SaleDto> {
+    const s = await this.db.sale.findUnique({ where: { id }, include: { lines: true, voids: true } });
+    if (!s) throw new AppError("not_found");
+    return this.toDto(s);
+  }
+
+  /** The currencies the till accepts, each with the rate frozen for this sale. */
+  private async pricedCurrencies(tx: Tx): Promise<{ base: PricedCurrency; all: PricedCurrency[] }> {
+    const rows = await tx.currency.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
+    const all: PricedCurrency[] = [];
+    for (const c of rows) {
+      const spec = { code: c.code, minorUnits: c.minorUnits, roundingStep: c.roundingStep };
+      all.push(c.isBase ? asBase(spec) : { ...spec, perBaseMajor: await this.rates.rateFor(c.code, tx) });
+    }
+    const base = all.find((c) => rows.find((r) => r.code === c.code)?.isBase);
+    if (!base) throw new AppError("not_set_up");
+    return { base, all };
+  }
+
+  // ───────────── till state ─────────────
+
+  async tillState(): Promise<TillStateDto> {
+    const { actor } = this.ctx();
+    const shift = await this.db.shift.findFirst({ where: { employeeId: actor.employeeId, status: "OPEN" } });
+    const status = await this.rates.status();
+    const rates: Record<string, number> = {};
+    for (const [code, r] of Object.entries(status.current)) if (r) rates[code] = r.perBaseMajor;
+    return {
+      shift: shift ? { id: shift.id, number: shift.number, cashPlaceId: shift.cashPlaceId } : null,
+      rates,
+      rateConfirmedToday: status.confirmedToday,
+    };
+  }
+
+  // ───────────── checkout ─────────────
+
+  /**
+   * One checkout, all or nothing: prices are re-read from the database, the payment is settled
+   * with the shared money code, stock leaves the shop floor, cash enters the drawer per currency
+   * and change leaves it. A retry with the same clientRef returns the first sale.
+   */
+  async create(input: SaleInput): Promise<SaleDto> {
+    const { branchId, actor } = this.ctx();
+    const existing = await this.db.sale.findUnique({ where: { clientRef: input.clientRef } });
+    if (existing) {
+      if (existing.employeeId !== actor.employeeId) throw new AppError("conflict", { clientRef: ["reused"] });
+      return this.load(existing.id);
+    }
+    const g = await this.grants();
+
+    const id = await this.db.write(async (tx) => {
+      const shift = await tx.shift.findFirst({ where: { employeeId: actor.employeeId, status: "OPEN", branchId } });
+      if (!shift) throw new AppError("conflict", { _: ["no_open_shift"] });
+      if (!(await this.rates.status()).confirmedToday) throw new AppError("conflict", { _: ["rate_not_confirmed"] });
+
+      // ── price every line from the database, never from the till ──
+      const packs = await tx.pack.findMany({ where: { id: { in: input.lines.map((l) => l.packId) } }, include: { item: true } });
+      const packById = new Map(packs.map((p) => [p.id, p]));
+      const prices = await this.catalogue.currentPrices(packs.map((p) => p.id), tx);
+      const lines = input.lines.map((l) => {
+        const pack = packById.get(l.packId);
+        if (!pack || !pack.active || !pack.item.active) throw new AppError("validation_failed", { lines: ["unknown_pack"] });
+        const unitPrice = prices.get(pack.id);
+        if (unitPrice === null || unitPrice === undefined) throw new AppError("validation_failed", { lines: [`no_price:${pack.item.nameEn}`] });
+        return { ...l, pack, unitPrice };
+      });
+      const cart = priceCart(lines, input.discountBp);
+
+      if (cart.discount > 0 && !withinLimit(g["sell.discount"], effectiveDiscountBp(cart))) throw new AppError("limit_exceeded", { discountBp: ["discount_over_limit"] });
+      if (cart.total !== input.expectedTotal) throw new AppError("conflict", { _: ["price_changed"] });
+
+      // ── settle the payment at the frozen rates ──
+      const { base, all } = await this.pricedCurrencies(tx);
+      for (const code of Object.keys(input.tendered)) if (!all.some((c) => c.code === code)) throw new AppError("validation_failed", { tendered: ["unknown_currency"] });
+      const result = settle({ totalBase: cart.total, baseCode: base.code, baseMinorUnits: base.minorUnits, currencies: all, tendered: input.tendered, changeKind: input.changeKind });
+      if (!result.ok) throw new AppError("validation_failed", { tendered: [result.reason] });
+      const rates = Object.fromEntries(all.filter((c) => c.code !== base.code).map((c) => [c.code, c.perBaseMajor]));
+      const tendered = Object.fromEntries(Object.entries(input.tendered).filter(([, n]) => n > 0));
+
+      // ── the sale and its lines, prices and costs frozen ──
+      const costs = await this.catalogue.currentCosts([...new Set(lines.map((l) => l.pack.itemId))], tx);
+      const number = await nextNumber(tx, "sale", branchId);
+      const sale = await tx.sale.create({
+        data: {
+          branchId,
+          number,
+          clientRef: input.clientRef,
+          shiftId: shift.id,
+          cashPlaceId: shift.cashPlaceId,
+          employeeId: actor.employeeId,
+          employeeName: actor.displayName,
+          priceListId: RETAIL_LIST,
+          subtotal: cart.subtotal,
+          discount: cart.discount,
+          total: cart.total,
+          discountBp: input.discountBp,
+          rates,
+          tendered,
+          change: result.change,
+          roundingMilli: roundingToMilli(result.roundingBase),
+          lines: {
+            create: lines.map((l, i) => ({
+              itemId: l.pack.itemId,
+              packId: l.pack.id,
+              nameAr: [l.pack.item.nameAr, l.pack.item.sizeAr, l.pack.item.variantAr, l.pack.qtyBase > 1 ? l.pack.nameAr : ""].filter(Boolean).join(" · "),
+              nameEn: [l.pack.item.nameEn, l.pack.item.sizeEn, l.pack.item.variantEn, l.pack.qtyBase > 1 ? l.pack.nameEn : ""].filter(Boolean).join(" · "),
+              qty: l.qty,
+              qtyBase: l.pack.qtyBase,
+              unitPrice: l.unitPrice,
+              discountBp: l.discountBp,
+              lineTotal: cart.lines[i]!.lineTotal,
+              unitCostMilli: costs.get(l.pack.itemId) ?? null,
+            })),
+          },
+        },
+      });
+
+      // ── stock leaves the shop floor: cartons from sealed stock when there is some ──
+      const floor = await tx.location.findFirst({ where: { branchId, isSalesDefault: true, active: true } });
+      if (!floor) throw new AppError("conflict", { _: ["no_sales_location"] });
+      const moves: MoveSpec[] = [];
+      for (const l of lines) {
+        if (!l.pack.item.trackStock) continue;
+        const units = l.qty * l.pack.qtyBase;
+        const sealedOk = l.pack.qtyBase > 1 && (await this.stock.onHand(tx, { itemId: l.pack.itemId, locationId: floor.id, form: "SEALED" })) >= units;
+        moves.push({ branchId, locationId: floor.id, itemId: l.pack.itemId, form: sealedOk ? "SEALED" : "LOOSE", qtyBase: -units, kind: "SALE", unitCostMilli: costs.get(l.pack.itemId) ?? null, refType: "sale", refId: sale.id });
+      }
+      // a sale is never blocked by a wrong count; the negative shows on the stock screen
+      if (moves.length) await this.stock.post(tx, moves, { allowNegative: true });
+
+      // ── cash in per currency, change out per currency ──
+      const rateOf = (code: string) => all.find((c) => c.code === code)!.perBaseMajor;
+      await this.cash.post(
+        tx,
+        [
+          ...Object.entries(tendered).map(([currency, amount]) => ({ branchId, cashPlaceId: shift.cashPlaceId, shiftId: shift.id, currency, amount, kind: "SALE" as const, rateUsed: rateOf(currency), refType: "sale", refId: sale.id })),
+          ...Object.entries(result.change).map(([currency, amount]) => ({ branchId, cashPlaceId: shift.cashPlaceId, shiftId: shift.id, currency, amount: -amount, kind: "CHANGE" as const, rateUsed: rateOf(currency), refType: "sale", refId: sale.id })),
+        ],
+        { allowNegative: true },
+      );
+
+      await this.audit.record(tx, { action: "sale.create", entity: "sale", entityId: sale.id, summary: `Sale #${number}: ${cart.total} (${lines.length} line(s))` });
+      return sale.id;
+    });
+    return this.load(id);
+  }
+
+  // ───────────── reading ─────────────
+
+  async get(id: string): Promise<SaleDto> {
+    const { branchId, actor } = this.ctx();
+    const s = await this.db.sale.findUnique({ where: { id }, include: { lines: true, voids: true } });
+    if (!s || s.branchId !== branchId) throw new AppError("not_found");
+    const g = await this.grants();
+    if (g["sales.view"]?.scope === "OWN" && s.employeeId !== actor.employeeId && !g["sell.void"]) throw new AppError("not_found");
+    return this.toDto(s);
+  }
+
+  /** Sales list; a cashier with "own" scope sees only their own. */
+  async list(q: SalesQuery): Promise<SaleDto[]> {
+    const { branchId, actor } = this.ctx();
+    const g = await this.grants();
+    const own = g["sales.view"]?.scope === "OWN";
+    const rows = await this.db.sale.findMany({
+      where: {
+        branchId,
+        ...(own ? { employeeId: actor.employeeId } : {}),
+        ...(q.shiftId ? { shiftId: q.shiftId } : {}),
+        ...(q.number ? { number: q.number } : {}),
+        ...(q.from || q.to ? { at: { ...(q.from ? { gte: dayStart(q.from) } : {}), ...(q.to ? { lt: dayAfter(q.to) } : {}) } } : {}),
+      },
+      include: { lines: true, voids: true },
+      orderBy: { number: "desc" },
+      take: 200,
+    });
+    return rows.map((s) => this.toDto(s));
+  }
+
+  // ───────────── void ─────────────
+
+  /**
+   * Cancelling a sale while its drawer's shift is still open: stock comes back to where it left,
+   * the cash taken goes back out of the same drawer and the change comes back in. Nothing about
+   * the original sale changes; a SaleVoid row records who, when and why.
+   */
+  async void(id: string, reason: string): Promise<SaleDto> {
+    const { branchId } = this.ctx();
+    const g = await this.grants();
+    await this.db.write(async (tx) => {
+      const s = await tx.sale.findUnique({ where: { id }, include: { voids: true } });
+      if (!s || s.branchId !== branchId) throw new AppError("not_found");
+      if (s.voids.length) throw new AppError("conflict", { _: ["already_voided"] });
+      if (!withinLimit(g["sell.void"], s.total)) throw new AppError("limit_exceeded");
+      const shift = await tx.shift.findUnique({ where: { id: s.shiftId } });
+      if (!shift || shift.status !== "OPEN") throw new AppError("conflict", { _: ["shift_closed_use_return"] });
+
+      const stockOut = await tx.stockMove.findMany({ where: { refType: "sale", refId: s.id } });
+      if (stockOut.length)
+        await this.stock.post(
+          tx,
+          stockOut.map((m) => ({ branchId: m.branchId, locationId: m.locationId, itemId: m.itemId, form: m.form, qtyBase: -m.qtyBase, kind: "VOID" as const, unitCostMilli: m.unitCostMilli, refType: "void", refId: s.id })),
+        );
+      const cashMoves = await tx.cashMove.findMany({ where: { refType: "sale", refId: s.id } });
+      await this.cash.post(
+        tx,
+        cashMoves.map((m) => ({ branchId: m.branchId, cashPlaceId: m.cashPlaceId, shiftId: m.shiftId, currency: m.currency, amount: -Number(m.amount), kind: "REFUND" as const, rateUsed: m.rateUsed, refType: "void", refId: s.id })),
+        { allowNegative: true },
+      );
+      const actor = RequestContextStore.get().actor!;
+      await tx.saleVoid.create({ data: { saleId: s.id, reason, actorId: actor.employeeId, actorName: actor.displayName } });
+      await this.audit.record(tx, { action: "sale.void", entity: "sale", entityId: s.id, summary: `Sale #${s.number} voided: ${reason}` });
+    });
+    return this.load(id);
+  }
+
+  // ───────────── held carts ─────────────
+
+  async holds(): Promise<HeldSaleDto[]> {
+    const { branchId, actor } = this.ctx();
+    const rows = await this.db.heldSale.findMany({ where: { branchId, employeeId: actor.employeeId }, orderBy: { createdAt: "asc" } });
+    return rows.map((h) => {
+      const data = h.cart as { lines: HeldSaleDto["cart"]; discountBp: number };
+      return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: data.lines, discountBp: data.discountBp };
+    });
+  }
+
+  async hold(input: HoldInput): Promise<HeldSaleDto> {
+    const { branchId, actor } = this.ctx();
+    if ((await this.db.heldSale.count({ where: { branchId, employeeId: actor.employeeId } })) >= 20) throw new AppError("conflict", { _: ["too_many_held"] });
+    const h = await this.db.heldSale.create({ data: { branchId, employeeId: actor.employeeId, label: input.label, cart: { lines: input.cart, discountBp: input.discountBp } } });
+    return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: input.cart, discountBp: input.discountBp };
+  }
+
+  /** Taking a held cart back: it's returned once and removed. */
+  async resume(id: string): Promise<HeldSaleDto> {
+    const { branchId, actor } = this.ctx();
+    const h = await this.db.heldSale.findUnique({ where: { id } });
+    if (!h || h.branchId !== branchId || h.employeeId !== actor.employeeId) throw new AppError("not_found");
+    await this.db.heldSale.delete({ where: { id } });
+    const data = h.cart as { lines: HeldSaleDto["cart"]; discountBp: number };
+    return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: data.lines, discountBp: data.discountBp };
+  }
+}
