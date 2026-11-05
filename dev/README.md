@@ -36,6 +36,13 @@ Every account except `owner` was created (or reset) by the owner, so its passwor
 **temporary**: the first sign-in asks for a new one. If you change it, update this table.
 5 wrong passwords lock an account; the owner unlocks it with Employees → New password.
 
+## Changing the database schema (Windows)
+
+Stop the API before `prisma migrate dev` / `prisma generate`: the running API holds Prisma's
+engine file open and Windows refuses to replace it (`EPERM ... query_engine-windows.dll.node`).
+After changing `packages/shared`, rebuild it (`npm run build:shared`) and restart the web dev
+server so Vite picks up the new exports.
+
 ## Tests
 
 ```bash
