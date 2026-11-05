@@ -40,8 +40,11 @@ Every account except `owner` was created (or reset) by the owner, so its passwor
 
 Stop the API before `prisma migrate dev` / `prisma generate`: the running API holds Prisma's
 engine file open and Windows refuses to replace it (`EPERM ... query_engine-windows.dll.node`).
-After changing `packages/shared`, rebuild it (`npm run build:shared`) and restart the web dev
-server so Vite picks up the new exports.
+After changing `packages/shared`:
+- the web app picks it up instantly (Vite compiles the shared source directly);
+- the API needs `npm run build:shared`, then a restart (saving any file under `apps/api/src`
+  is enough for the watcher). The shared build writes over `dist/` in place, so a running API
+  never sees it empty.
 
 ## Tests
 
