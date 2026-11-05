@@ -16,7 +16,9 @@ export const COUNTRY_PRESETS: readonly CountryPreset[] = [
     en: "Lebanon: USD and LBP",
     baseCurrency: "USD",
     currencies: [
-      { code: "USD", nameAr: "دولار", nameEn: "US dollar", symbol: "$", minorUnits: 2, roundingStep: 1, active: true },
+      // prices keep cents, but dollar coins don't circulate: USD cash moves in whole dollars and the
+      // rest of any change is given in LBP
+      { code: "USD", nameAr: "دولار", nameEn: "US dollar", symbol: "$", minorUnits: 2, roundingStep: 100, active: true },
       { code: "LBP", nameAr: "ليرة لبنانية", nameEn: "Lebanese pound", symbol: "ل.ل.", minorUnits: 0, roundingStep: 5000, active: true },
     ],
   },
