@@ -575,3 +575,186 @@ model StockCountLine {
 
   @@id([countId, itemId, form])
 }
+
+// ───────────────────────── Cash book ─────────────────────────
+
+enum CashPlaceKind {
+  DRAWER
+  SAFE
+  HEAD_OFFICE
+  /// a bank account: payments by transfer or cheque
+  BANK
+  /// Whish, OMT and similar money transfer wallets
+  WALLET
+  /// the owner paid from their own pocket
+  OWNER
+}
+
+/// Where money is paid from or kept. Drawers and the safe hold physical cash and are counted;
+/// bank, wallet and owner are payment sources that are tracked but never counted at a close.
+model CashPlace {
+  id        String        @id @default(cuid())
+  branchId  String
+  kind      CashPlaceKind
+  nameAr    String
+  nameEn    String
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+
+  @@index([branchId])
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+/// A cashier's turn on one drawer. Two cashiers at once = two drawers, two shifts, never a shared pot.
+model Shift {
+  id           String      @id @default(cuid())
+  branchId     String
+  number       Int
+  cashPlaceId  String
+  employeeId   String
+  employeeName String
+  status       ShiftStatus @default(OPEN)
+  openedAt     DateTime    @default(now())
+  closedAt     DateTime?
+  closedById   String?
+  closedByName String?
+
+  counts DrawerCount[]
+
+  @@unique([branchId, number])
+  @@index([employeeId, status])
+}
+
+enum CashMoveKind {
+  /// the cash counted in a drawer when a shift opens differs from what the books say
+  COUNT_DIFF
+  OPENING
+  SALE
+  CHANGE
+  REFUND
+  EXPENSE
+  OTHER_INCOME
+  TRANSFER
+  DEBT_PAYMENT
+  ADVANCE
+  ADVANCE_REPAY
+  SUPPLIER_PAYMENT
+}
+
+/// APPEND-ONLY. Every movement of physical cash, per currency, never converted.
+/// amount: + into the place, − out of it, in that currency's minor units.
+model CashMove {
+  id          BigInt       @id @default(autoincrement())
+  at          DateTime     @default(now())
+  branchId    String
+  cashPlaceId String
+  shiftId     String?
+  currency    String
+  amount      BigInt
+  kind        CashMoveKind
+  /// the rate in force, as minor units of this currency per one base major unit (base: 10^minorUnits)
+  rateUsed    Int
+  refType     String?
+  refId       String?
+  /// a transfer is two rows sharing a groupId, summing to zero per currency
+  groupId     String?
+  note        String       @default("")
+  actorId     String?
+  actorName   String
+
+  @@index([cashPlaceId, currency])
+  @@index([shiftId])
+  @@index([refType, refId])
+  @@index([at])
+}
+
+/// APPEND-ONLY. A physical count of a drawer at open or close, per currency.
+model DrawerCount {
+  id            String   @id @default(cuid())
+  shiftId       String
+  /// OPEN | CLOSE
+  stage         String
+  currency      String
+  counted       BigInt
+  /// what the books said at that moment (hidden from the cashier during a blind close)
+  expected      BigInt
+  /// banknote breakdown, e.g. {"100000": 3, "5000": 2}
+  denominations Json?
+  actorId       String
+  actorName     String
+  at            DateTime @default(now())
+  shift         Shift    @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@index([shiftId])
+}
+
+enum ExpenseKind {
+  /// money spent: rent, salaries, fuel… (reduces cash flow)
+  EXPENSE
+  /// paying a supplier for goods: becomes stock, not a loss
+  GOODS
+}
+
+model ExpenseCategory {
+  id        String      @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  kind      ExpenseKind @default(EXPENSE)
+  sortOrder Int         @default(0)
+  active    Boolean     @default(true)
+  createdAt DateTime    @default(now())
+}
+
+/// APPEND-ONLY. Money paid out, in the currency actually handed over. It counts toward the drawer
+/// the moment it's logged; review (approve / reject / question) is an audit layer on top.
+model Expense {
+  id          String      @id @default(cuid())
+  branchId    String
+  number      Int
+  categoryId  String
+  currency    String
+  amount      BigInt
+  rateUsed    Int
+  cashPlaceId String
+  shiftId     String?
+  kind        ExpenseKind @default(EXPENSE)
+  /// who was paid (landlord, supplier, employee…)
+  payee       String      @default("")
+  /// the day it was actually paid; may be earlier than when it was recorded
+  paidAt      DateTime    @default(now())
+  note        String      @default("")
+  actorId     String
+  actorName   String
+  at          DateTime    @default(now())
+
+  reviews ExpenseReview[]
+
+  @@unique([branchId, number])
+  @@index([branchId, at])
+  @@index([branchId, paidAt])
+}
+
+enum ReviewDecision {
+  APPROVED
+  REJECTED
+  QUESTION
+}
+
+/// APPEND-ONLY. Each review decision; the newest one is the expense's status.
+/// Rejecting never puts cash back: the expense stays, flagged, on whoever logged it.
+model ExpenseReview {
+  id        BigInt         @id @default(autoincrement())
+  expenseId String
+  decision  ReviewDecision
+  note      String         @default("")
+  actorId   String
+  actorName String
+  at        DateTime       @default(now())
+  expense   Expense        @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+
+  @@index([expenseId, id])
+}
