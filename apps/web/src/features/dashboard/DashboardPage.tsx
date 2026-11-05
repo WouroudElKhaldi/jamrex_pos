@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Badge, Card } from "@/ui/layout";
+import { RateReminder } from "../rates/RatesPage";
 
 interface BackupStatus {
   lastBackupAt: string | null;
@@ -28,6 +29,8 @@ export function DashboardPage() {
         <h1 className="text-2xl font-bold text-ink">{f(t.dashboard.hello, { name: me.displayName })}</h1>
         <p className="mt-1 text-sm text-ink-2">{t.dashboard.subtitle}</p>
       </div>
+
+      <RateReminder />
 
       <Card className="relative overflow-hidden p-6">
         <div aria-hidden className="absolute -end-16 -top-16 size-56 rounded-full bg-brand opacity-10 blur-2xl" />
