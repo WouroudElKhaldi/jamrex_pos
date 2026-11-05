@@ -1,0 +1,58 @@
+import { useCallback, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { formatAmount, parseAmount, type CurrencyDto } from "@pos/shared";
+import { api } from "./api";
+
+export const currenciesQuery = { queryKey: ["currencies"], queryFn: () => api.get<CurrencyDto[]>("/currencies"), staleTime: 300_000 } as const;
+
+/**
+ * Money on screen. Amounts are integers in minor units everywhere; this is the only place they
+ * become text, and parsing goes through the shared exact parser (no floating point).
+ */
+export function useMoney() {
+  const q = useQuery(currenciesQuery);
+  const currencies = useMemo(() => q.data ?? [], [q.data]);
+  const base = useMemo(() => currencies.find((c) => c.isBase), [currencies]);
+  const byCode = useMemo(() => new Map(currencies.map((c) => [c.code, c])), [currencies]);
+
+  const format = useCallback(
+    (minor: number | null | undefined, code?: string) => {
+      const c = code ? byCode.get(code) : base;
+      if (minor === null || minor === undefined || !c) return "—";
+      const n = formatAmount(minor, c.minorUnits);
+      return c.symbol === "$" ? `$${n}` : `${n} ${c.symbol}`;
+    },
+    [base, byCode],
+  );
+
+  /** milli-minor units (costs) → "$1.2345" with only the decimals that matter */
+  const formatMilli = useCallback(
+    (milli: number | null | undefined) => {
+      if (milli === null || milli === undefined || !base) return "—";
+      const digits = base.minorUnits + 3;
+      const text = formatAmount(milli, digits).replace(/0+$/, "").replace(/\.$/, "");
+      const [w, f = ""] = text.split(".");
+      const shown = f.length < base.minorUnits ? `${w}.${f.padEnd(base.minorUnits, "0")}` : `${w}.${f}`;
+      return base.symbol === "$" ? `$${shown}` : `${shown} ${base.symbol}`;
+    },
+    [base],
+  );
+
+  const parse = useCallback((text: string, code?: string) => {
+    const c = code ? byCode.get(code) : base;
+    return c ? parseAmount(text, c.minorUnits) : null;
+  }, [base, byCode]);
+
+  const parseMilli = useCallback((text: string) => (base ? parseAmount(text, base.minorUnits + 3) : null), [base]);
+
+  /** minor units → the plain text an input shows (no grouping, no symbol) */
+  const toInput = useCallback(
+    (minor: number | null | undefined, code?: string) => {
+      const c = code ? byCode.get(code) : base;
+      return minor === null || minor === undefined || !c ? "" : formatAmount(minor, c.minorUnits, { grouping: false });
+    },
+    [base, byCode],
+  );
+
+  return { ready: !!base, base, currencies, byCode, format, formatMilli, parse, parseMilli, toInput };
+}

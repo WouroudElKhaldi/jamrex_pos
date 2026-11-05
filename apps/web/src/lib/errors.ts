@@ -4,7 +4,12 @@ import { ApiFailure } from "./api";
 /** Turns any error into translated text: a headline plus per-field messages. */
 export function useErrorText() {
   const { t, f } = useI18n();
-  const field = (code: string) => (t.fieldErrors as Record<string, string>)[code] ?? code;
+  // codes may carry one argument after a colon, e.g. "barcode_taken:6291234560011"
+  const field = (raw: string) => {
+    const [code = raw, value = ""] = raw.split(/:(.*)/s);
+    const text = (t.fieldErrors as Record<string, string>)[code];
+    return text ? f(text, { value }) : raw;
+  };
 
   return {
     message(err: unknown): string {
