@@ -7,8 +7,9 @@
 	encode zstd gzip
 
 	header {
-		# the app loads nothing from anywhere else: no CDNs, no inline scripts, no frames
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+		# the app loads nothing from anywhere else (no CDNs, no inline scripts, no frames); item photos may
+		# be https links until the catalogue import stores them locally
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
