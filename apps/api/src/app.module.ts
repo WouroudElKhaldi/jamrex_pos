@@ -1,0 +1,53 @@
+import { Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { ENV, loadEnv } from "./config/env";
+import { RequestContextMiddleware } from "./core/context/request-context.middleware";
+import { CsrfGuard } from "./core/http/csrf.guard";
+import { ErrorFilter } from "./core/http/error.filter";
+import { PrismaModule } from "./core/prisma/prisma.service";
+import { AccessController } from "./modules/access/access.controller";
+import { AccessService } from "./modules/access/access.service";
+import { EmployeesService } from "./modules/access/employees.service";
+import { RolesService } from "./modules/access/roles.service";
+import { AuditController } from "./modules/audit/audit.controller";
+import { AuditService } from "./modules/audit/audit.service";
+import { AuthController } from "./modules/auth/auth.controller";
+import { AuthGuard } from "./modules/auth/auth.guard";
+import { AuthService } from "./modules/auth/auth.service";
+import { SessionService } from "./modules/auth/session.service";
+import { BusinessController } from "./modules/business/business.controller";
+import { BusinessService } from "./modules/business/business.service";
+import { SetupController } from "./modules/setup/setup.controller";
+import { SetupService } from "./modules/setup/setup.service";
+import { SystemController } from "./modules/system/system.controller";
+
+@Module({
+  imports: [
+    PrismaModule,
+    // general request ceiling per client; sensitive routes set their own tighter limits
+    ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
+  ],
+  controllers: [SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController],
+  providers: [
+    { provide: ENV, useFactory: () => loadEnv() },
+    AuditService,
+    SessionService,
+    AccessService,
+    AuthService,
+    SetupService,
+    RolesService,
+    EmployeesService,
+    BusinessService,
+    // order matters: rate limit → CSRF → authentication & permissions
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_FILTER, useClass: ErrorFilter },
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes("*");
+  }
+}
