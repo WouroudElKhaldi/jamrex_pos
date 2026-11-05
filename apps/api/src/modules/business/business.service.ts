@@ -35,7 +35,7 @@ export class BusinessService {
   createBranch(input: BranchInput): Promise<BranchDto> {
     return this.db.write(async (tx) => {
       const b = await tx.branch.create({ data: input });
-      await createDefaultLocations(tx, b.id);
+      await createBranchDefaults(tx, b.id);
       await this.audit.record(tx, { action: "branch.create", entity: "branch", entityId: b.id, after: toBranchDto(b), summary: b.nameEn });
       return toBranchDto(b);
     });
@@ -82,12 +82,25 @@ export class BusinessService {
   }
 }
 
-/** Every branch starts with a back room and a shop floor; till sales take stock from the floor. */
-export async function createDefaultLocations(tx: Tx, branchId: string): Promise<void> {
+/**
+ * What every new branch starts with: a shop floor (till sales take stock from it) and a back room
+ * for stock; one drawer, the safe and "head office" for cash; bank, wallet and owner as payment sources.
+ */
+export async function createBranchDefaults(tx: Tx, branchId: string): Promise<void> {
   await tx.location.createMany({
     data: [
       { branchId, kind: "FLOOR", nameAr: "المحل", nameEn: "Shop floor", isSalesDefault: true },
       { branchId, kind: "BACKROOM", nameAr: "المستودع", nameEn: "Back room" },
+    ],
+  });
+  await tx.cashPlace.createMany({
+    data: [
+      { branchId, kind: "DRAWER", nameAr: "صندوق ١", nameEn: "Drawer 1" },
+      { branchId, kind: "SAFE", nameAr: "الخزنة", nameEn: "Safe" },
+      { branchId, kind: "HEAD_OFFICE", nameAr: "الإدارة", nameEn: "Head office" },
+      { branchId, kind: "BANK", nameAr: "البنك", nameEn: "Bank" },
+      { branchId, kind: "WALLET", nameAr: "ويش / OMT", nameEn: "Whish / OMT" },
+      { branchId, kind: "OWNER", nameAr: "من جيبة المالك", nameEn: "Owner paid personally" },
     ],
   });
 }
