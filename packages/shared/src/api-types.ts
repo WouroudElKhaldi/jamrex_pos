@@ -357,3 +357,51 @@ export interface MoneyReportDto {
   byCategory: { categoryId: string; kind: "EXPENSE" | "GOODS"; count: number; totals: MoneyTotals }[];
   bySource: { cashPlaceId: string; count: number; totals: MoneyTotals }[];
 }
+
+// ───────────── Sales ─────────────
+
+export interface SaleLineDto {
+  itemId: string;
+  packId: string;
+  nameAr: string;
+  nameEn: string;
+  qty: number;
+  qtyBase: number;
+  unitPrice: number;
+  discountBp: number;
+  lineTotal: number;
+}
+
+export interface SaleDto {
+  id: string;
+  number: number;
+  at: string;
+  shiftId: string;
+  employeeName: string;
+  lines: SaleLineDto[];
+  subtotal: number;
+  discount: number;
+  total: number;
+  discountBp: number;
+  rates: Record<string, number>;
+  tendered: Record<string, number>;
+  change: Record<string, number>;
+  roundingMilli: number;
+  approvedBy: string | null;
+  voided: { reason: string; actorName: string; at: string } | null;
+}
+
+export interface HeldSaleDto {
+  id: string;
+  label: string;
+  createdAt: string;
+  cart: { packId: string; qty: number; discountBp: number }[];
+  discountBp: number;
+}
+
+/** Everything the till needs to start: my open shift, the rates, whether the day's rate is confirmed. */
+export interface TillStateDto {
+  shift: { id: string; number: number; cashPlaceId: string } | null;
+  rates: Record<string, number>;
+  rateConfirmedToday: boolean;
+}
