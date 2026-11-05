@@ -17,7 +17,8 @@ export const optionalText = (max: number) =>
     .refine((s) => !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(s), "invalid_characters")
     .default("");
 
-export const id = z.string().min(1).max(40).regex(/^[a-z0-9]+$/i, "invalid_id");
+/** Record ids: generated cuids, or readable ids made by migrations (e.g. "loc_floor_<branch>"). */
+export const id = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "invalid_id");
 
 /** Sign-in name: lower-case letters, digits, dot, dash, underscore. */
 export const username = z

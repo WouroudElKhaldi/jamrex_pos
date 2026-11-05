@@ -1,0 +1,75 @@
+import { z } from "zod";
+import { id, optionalText } from "./common.js";
+
+export const stockForm = z.enum(["SEALED", "LOOSE"]);
+export type StockForm = z.infer<typeof stockForm>;
+
+const qty = z.number().int().min(1).max(10_000_000);
+
+export const receiveLineInput = z.object({
+  packId: id,
+  qtyPacks: qty,
+  /** cost of ONE PACK as paid (e.g. a carton), in milli-minor units; the server derives the unit cost */
+  packCostMilli: z.number().int().min(0).max(1_000_000_000_000),
+  locationId: id,
+  form: stockForm,
+});
+
+export const receiveInput = z.object({
+  source: optionalText(120),
+  reference: optionalText(60),
+  note: optionalText(500),
+  lines: z.array(receiveLineInput).min(1).max(500),
+});
+export type ReceiveInput = z.infer<typeof receiveInput>;
+
+export const ADJUST_REASONS = ["count", "damaged", "expired", "found", "other"] as const;
+export const adjustInput = z.object({
+  locationId: id,
+  itemId: id,
+  form: stockForm,
+  /** + adds, − removes; base units */
+  qtyBase: z.number().int().min(-10_000_000).max(10_000_000).refine((n) => n !== 0, "zero_quantity"),
+  reason: z.enum(ADJUST_REASONS),
+  note: optionalText(300),
+});
+export type AdjustInput = z.infer<typeof adjustInput>;
+
+export const transferInput = z
+  .object({ fromLocationId: id, toLocationId: id, itemId: id, form: stockForm, qtyBase: qty, note: optionalText(300) })
+  .refine((v) => v.fromLocationId !== v.toLocationId, { message: "same_location", path: ["toLocationId"] });
+export type TransferInput = z.infer<typeof transferInput>;
+
+/** Breaking sealed cartons open: N cartons of `packId` become N × size loose units, same place. */
+export const openCartonInput = z.object({ locationId: id, packId: id, cartons: qty });
+export type OpenCartonInput = z.infer<typeof openCartonInput>;
+
+export const countStartInput = z.object({ locationId: id, note: optionalText(300) });
+export const countLineInput = z.object({ itemId: id, form: stockForm, counted: z.number().int().min(0).max(10_000_000) });
+export type CountLineInput = z.infer<typeof countLineInput>;
+
+export const stockQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  locationId: id.optional(),
+  alert: z.enum(["LOW", "OUT", "RESTOCK"]).optional(),
+  cursor: id.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type StockQuery = z.infer<typeof stockQuery>;
+
+/** 47 units at 12 per carton → 3 cartons and 11 loose. Display only: storage is always base units. */
+export function splitCartons(qtyBase: number, perCarton: number | null): { cartons: number; loose: number } {
+  if (!perCarton || perCarton <= 1) return { cartons: 0, loose: qtyBase };
+  const sign = qtyBase < 0 ? -1 : 1;
+  const abs = Math.abs(qtyBase);
+  return { cartons: sign * Math.floor(abs / perCarton), loose: sign * (abs % perCarton) };
+}
+
+/** Moving average cost after a receipt. On-hand ≤ 0 (or no old cost) → the new cost alone. */
+export function movingAverageCost(onHand: number, oldCostMilli: number | null, received: number, receivedCostMilli: number): number {
+  if (received <= 0) return oldCostMilli ?? receivedCostMilli;
+  if (onHand <= 0 || oldCostMilli === null) return receivedCostMilli;
+  const total = BigInt(onHand) * BigInt(oldCostMilli) + BigInt(received) * BigInt(receivedCostMilli);
+  const units = BigInt(onHand + received);
+  return Number((total * 2n + units) / (units * 2n)); // rounded half up, exact in BigInt
+}
