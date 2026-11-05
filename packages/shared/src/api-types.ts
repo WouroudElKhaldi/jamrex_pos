@@ -1,5 +1,6 @@
 import type { EffectivePermissions } from "./permissions/resolve.js";
 import type { Scope } from "./permissions/catalogue.js";
+import type { ShiftCurrencySummary } from "./schemas/cash.js";
 
 /** Response shapes shared by the API and the web app. */
 
@@ -275,4 +276,84 @@ export interface StockCountDto {
     expected: number;
     countedBy: string;
   }[];
+}
+
+// ───────────── Cash book ─────────────
+
+export interface CashPlaceDto {
+  id: string;
+  branchId: string;
+  kind: "DRAWER" | "SAFE" | "HEAD_OFFICE" | "BANK" | "WALLET" | "OWNER";
+  nameAr: string;
+  nameEn: string;
+  active: boolean;
+  /** per currency, minor units; only for people allowed to see cash positions */
+  balances?: Record<string, number>;
+}
+
+export interface ShiftDto {
+  id: string;
+  number: number;
+  cashPlaceId: string;
+  employeeId: string;
+  employeeName: string;
+  status: "OPEN" | "CLOSED";
+  openedAt: string;
+  closedAt: string | null;
+  closedByName: string | null;
+  /** per currency; `expected` is null while the viewer may not see it (blind close) */
+  summary: Record<string, Omit<ShiftCurrencySummary, "expected"> & { expected: number | null }>;
+  /** close counts and their variance, once closed */
+  closing: { currency: string; counted: number; expected: number; variance: number }[] | null;
+}
+
+export interface ExpenseCategoryDto {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  kind: "EXPENSE" | "GOODS";
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface ExpenseDto {
+  id: string;
+  number: number;
+  categoryId: string;
+  currency: string;
+  amount: number;
+  cashPlaceId: string;
+  shiftId: string | null;
+  kind: "EXPENSE" | "GOODS";
+  payee: string;
+  /** the day it was paid */
+  paidAt: string;
+  note: string;
+  actorName: string;
+  /** logged by the person viewing it (they can't review it) */
+  mine: boolean;
+  at: string;
+  /** newest review decision; PENDING when none */
+  status: "PENDING" | "APPROVED" | "REJECTED" | "QUESTION";
+  reviews: { decision: "APPROVED" | "REJECTED" | "QUESTION"; note: string; actorName: string; at: string }[];
+}
+
+/** Per-currency totals plus their value in the base currency at each record's own frozen rate. */
+export interface MoneyTotals {
+  byCurrency: Record<string, number>;
+  /** base minor units, rounded once at the end */
+  base: number;
+}
+
+export interface MoneyReportDto {
+  from: string;
+  to: string;
+  /** cash that came in */
+  moneyIn: { sales: MoneyTotals; otherIncome: MoneyTotals; total: MoneyTotals };
+  /** money paid out: expenses (spent) and payments for goods (became stock) */
+  moneyOut: { expenses: MoneyTotals; goods: MoneyTotals; total: MoneyTotals };
+  /** money in − money out (cash flow, never "profit") */
+  net: MoneyTotals;
+  byCategory: { categoryId: string; kind: "EXPENSE" | "GOODS"; count: number; totals: MoneyTotals }[];
+  bySource: { cashPlaceId: string; count: number; totals: MoneyTotals }[];
 }

@@ -13,3 +13,4 @@ export * from "./money/payment.js";
 export * from "./text/normalize.js";
 export * from "./schemas/catalogue.js";
 export * from "./schemas/stock.js";
+export * from "./schemas/cash.js";
