@@ -1,0 +1,154 @@
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
+import type { GoodsReceiptDto, ItemDto, LocationDto } from "@pos/shared";
+import { api } from "@/lib/api";
+import { useErrorText } from "@/lib/errors";
+import { useMoney } from "@/lib/money";
+import { useI18n } from "@/i18n/i18n";
+import { useSession } from "@/app/session";
+import { Button, Field, Input, Select } from "@/ui/controls";
+import { Alert, Sheet } from "@/ui/layout";
+import { useToast } from "@/ui/toast";
+import { ItemPicker, itemLabel } from "./shared";
+
+interface Line {
+  item: ItemDto;
+  packId: string;
+  qty: string;
+  cost: string;
+  locationId: string;
+}
+
+/**
+ * Goods received from head office or a supplier. Each line: which pack (e.g. carton), how many,
+ * what one pack cost, and where it goes. Cartons arrive sealed; singles arrive loose.
+ */
+export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[]; onClose(): void }) {
+  const { t, f, locale, pick } = useI18n();
+  const { can } = useSession();
+  const err = useErrorText();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const money = useMoney();
+  const back = locations.find((l) => l.kind === "BACKROOM") ?? locations[0];
+  const [source, setSource] = useState("");
+  const [reference, setReference] = useState("");
+  const [lines, setLines] = useState<Line[]>([]);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  /** Suggested pack cost: the item's average unit cost × pack size, rounded to whole cents. */
+  const suggestCost = (item: ItemDto, qtyBase: number) => (item.costMilli != null ? money.toInput(Math.round((item.costMilli * qtyBase) / 1000)) : "");
+
+  const add = (item: ItemDto) => {
+    const carton = item.packs.filter((p) => p.active && p.qtyBase > 1).sort((a, b) => b.qtyBase - a.qtyBase)[0];
+    const pack = carton ?? item.packs.find((p) => p.qtyBase === 1)!;
+    setLines((ls) => [...ls, { item, packId: pack.id, qty: "1", cost: suggestCost(item, pack.qtyBase), locationId: back?.id ?? "" }]);
+  };
+  const set = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const setPack = (i: number, packId: string) =>
+    setLines((ls) =>
+      ls.map((l, j) => {
+        if (j !== i) return l;
+        const pack = l.item.packs.find((p) => p.id === packId)!;
+        return { ...l, packId, cost: suggestCost(l.item, pack.qtyBase) };
+      }),
+    );
+
+  const save = useMutation({
+    mutationFn: (body: unknown) => api.post<GoodsReceiptDto>("/stock/receipts", body),
+    onSuccess: async (r) => {
+      await qc.invalidateQueries({ queryKey: ["stock"] });
+      await qc.invalidateQueries({ queryKey: ["items"] });
+      toast("ok", f(t.inventory.receiptSaved, { n: r.number }));
+      onClose();
+    },
+  });
+
+  const submit = () => {
+    if (lines.length === 0) return setLocalError(t.inventory.noLines);
+    const out = [];
+    for (const l of lines) {
+      const pack = l.item.packs.find((p) => p.id === l.packId)!;
+      const qtyPacks = Number(l.qty);
+      const packCostMilli = l.cost.trim() === "" ? 0 : money.parseMilli(l.cost);
+      if (!Number.isInteger(qtyPacks) || qtyPacks < 1 || packCostMilli === null) return setLocalError(t.errors.validation_failed);
+      out.push({ packId: pack.id, qtyPacks, packCostMilli, locationId: l.locationId, form: pack.qtyBase > 1 ? "SEALED" : "LOOSE" });
+    }
+    setLocalError(null);
+    save.mutate({ source, reference, note: "", lines: out });
+  };
+
+  return (
+    <Sheet
+      open
+      wide
+      onClose={onClose}
+      title={t.inventory.receiveTitle}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t.app.cancel}
+          </Button>
+          <Button onClick={submit} loading={save.isPending}>
+            {t.app.save}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-5">
+        {(save.isError || localError) && <Alert>{localError ?? err.message(save.error)}</Alert>}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t.inventory.source} hint={t.inventory.sourceHint}>
+            {(p) => <Input {...p} value={source} onChange={(e) => setSource(e.target.value)} />}
+          </Field>
+          <Field label={`${t.inventory.reference} (${t.app.optional})`}>
+            {(p) => <Input {...p} value={reference} onChange={(e) => setReference(e.target.value)} dir="ltr" />}
+          </Field>
+        </div>
+
+        <ItemPicker onPick={add} autoFocus />
+
+        {lines.map((l, i) => (
+          <div key={i} className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-[1fr_8rem_6rem_8rem_9rem_auto] sm:items-end">
+            <p className="self-center font-medium text-ink">{itemLabel(l.item, locale)}</p>
+            <Field label={t.inventory.pack}>
+              {(p) => (
+                <Select {...p} value={l.packId} onChange={(e) => setPack(i, e.target.value)}>
+                  {l.item.packs
+                    .filter((pk) => pk.active)
+                    .map((pk) => (
+                      <option key={pk.id} value={pk.id}>
+                        {pick(pk)}
+                        {pk.qtyBase > 1 ? ` (${pk.qtyBase})` : ""}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
+            <Field label={t.inventory.qtyPacks}>
+              {(p) => <Input {...p} value={l.qty} onChange={(e) => set(i, { qty: e.target.value.replace(/\D/g, "") })} inputMode="numeric" dir="ltr" />}
+            </Field>
+            <Field label={`${t.inventory.packCost} (${money.base?.symbol ?? ""})`}>
+              {(p) => <Input {...p} value={l.cost} disabled={!can("items.cost_view")} onChange={(e) => set(i, { cost: e.target.value })} inputMode="decimal" dir="ltr" />}
+            </Field>
+            <Field label={t.inventory.location}>
+              {(p) => (
+                <Select {...p} value={l.locationId} onChange={(e) => set(i, { locationId: e.target.value })}>
+                  {locations.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {pick(loc)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <button type="button" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} className="rounded-lg p-2.5 text-ink-3 hover:bg-danger-soft hover:text-danger" aria-label="remove">
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </Sheet>
+  );
+}

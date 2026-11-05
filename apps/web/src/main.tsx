@@ -20,6 +20,7 @@ import { AuditPage } from "./features/audit/AuditPage";
 import { AccountPage } from "./features/account/AccountPage";
 import { ProductsPage } from "./features/products/ProductsPage";
 import { RatesPage } from "./features/rates/RatesPage";
+import { InventoryPage } from "./features/inventory/InventoryPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -59,6 +60,7 @@ const router = createBrowserRouter([
               { path: "/audit", element: <RequirePermission anyOf={["audit.view"]}><AuditPage /></RequirePermission> },
               { path: "/products", element: <RequirePermission anyOf={["items.view"]}><ProductsPage /></RequirePermission> },
               { path: "/rates", element: <RatesPage /> },
+              { path: "/inventory", element: <RequirePermission anyOf={["stock.view"]}><InventoryPage /></RequirePermission> },
               { path: "/account", element: <AccountPage /> },
               { path: "*", element: <DashboardPage /> },
             ],
