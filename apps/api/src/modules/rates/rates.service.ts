@@ -64,6 +64,19 @@ export class RatesService {
     return out;
   }
 
+  /**
+   * The rate to freeze on a record in `code`: minor units of it per one base major unit.
+   * The base currency's own rate is 10^minorUnits (USD: 100). Throws if a foreign rate was never set.
+   */
+  async rateFor(code: string, tx: Tx = this.db): Promise<number> {
+    const c = await tx.currency.findUnique({ where: { code } });
+    if (!c || !c.active) throw new AppError("validation_failed", { currency: ["unknown_currency"] });
+    if (c.isBase) return 10 ** c.minorUnits;
+    const r = await this.latest(code, tx);
+    if (!r) throw new AppError("conflict", { rate: [`rate_missing:${code}`] });
+    return r.perBaseMajor;
+  }
+
   async history(currencyCode?: string): Promise<RateDto[]> {
     const rows = await this.db.rateChange.findMany({ where: currencyCode ? { currencyCode } : {}, orderBy: { id: "desc" }, take: 200 });
     return rows.map(toDto);
