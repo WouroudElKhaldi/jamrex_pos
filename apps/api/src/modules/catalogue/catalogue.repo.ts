@@ -1,0 +1,80 @@
+import { Injectable } from "@nestjs/common";
+import { Prisma, type Barcode, type Item, type Pack } from "@prisma/client";
+import { normalizeSearch, type ItemDto, type PackDto } from "@pos/shared";
+import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
+
+export const RETAIL_LIST = "retail";
+
+export type ItemRow = Item & { packs: (Pack & { barcodes: Barcode[] })[] };
+export const itemInclude = { packs: { include: { barcodes: true }, orderBy: { qtyBase: "asc" as const } } };
+
+/**
+ * Read side of the catalogue: current prices and costs come from the newest rows of their
+ * append-only histories, fetched in one query per kind (no per-row lookups).
+ */
+@Injectable()
+export class CatalogueRepo {
+  constructor(private readonly db: PrismaService) {}
+
+  /** Newest retail price per pack (null when the newest row clears it, absent when never set). */
+  async currentPrices(packIds: string[], tx: Tx = this.db): Promise<Map<string, number | null>> {
+    if (packIds.length === 0) return new Map();
+    const rows = await tx.$queryRaw<{ packId: string; amount: number | null }[]>`
+      SELECT DISTINCT ON ("packId") "packId", "amount"
+      FROM "PriceChange"
+      WHERE "priceListId" = ${RETAIL_LIST} AND "packId" IN (${Prisma.join(packIds)})
+      ORDER BY "packId", "id" DESC`;
+    return new Map(rows.map((r) => [r.packId, r.amount]));
+  }
+
+  async currentCosts(itemIds: string[], tx: Tx = this.db): Promise<Map<string, number>> {
+    if (itemIds.length === 0) return new Map();
+    const rows = await tx.$queryRaw<{ itemId: string; costMilli: number }[]>`
+      SELECT DISTINCT ON ("itemId") "itemId", "costMilli"
+      FROM "CostChange"
+      WHERE "itemId" IN (${Prisma.join(itemIds)})
+      ORDER BY "itemId", "id" DESC`;
+    return new Map(rows.map((r) => [r.itemId, r.costMilli]));
+  }
+
+  async toDtos(items: ItemRow[], opts: { withCost: boolean }, tx: Tx = this.db): Promise<ItemDto[]> {
+    const prices = await this.currentPrices(items.flatMap((i) => i.packs.map((p) => p.id)), tx);
+    const costs = opts.withCost ? await this.currentCosts(items.map((i) => i.id), tx) : null;
+    return items.map((i) => ({
+      id: i.id,
+      code: i.code,
+      nameAr: i.nameAr,
+      nameEn: i.nameEn,
+      sizeAr: i.sizeAr,
+      sizeEn: i.sizeEn,
+      variantAr: i.variantAr,
+      variantEn: i.variantEn,
+      categoryId: i.categoryId,
+      imageUrl: i.imageUrl,
+      active: i.active,
+      trackStock: i.trackStock,
+      lowStockLevel: i.lowStockLevel,
+      bundleMode: i.bundleMode,
+      namesLocked: i.namesLocked,
+      packs: i.packs.map((p) => toPackDto(p, prices.get(p.id) ?? null)),
+      ...(costs ? { costMilli: costs.get(i.id) ?? null } : {}),
+    }));
+  }
+}
+
+export function toPackDto(p: Pack & { barcodes: Barcode[] }, price: number | null): PackDto {
+  return {
+    id: p.id,
+    kind: p.kind,
+    nameAr: p.nameAr,
+    nameEn: p.nameEn,
+    qtyBase: p.qtyBase,
+    active: p.active,
+    barcodes: p.barcodes.map((b) => b.code).sort(),
+    price,
+  };
+}
+
+export function searchTextFor(i: { code: string; nameAr: string; nameEn: string; sizeAr: string; sizeEn: string; variantAr: string; variantEn: string }, barcodes: string[]): string {
+  return normalizeSearch([i.nameAr, i.nameEn, i.sizeAr, i.sizeEn, i.variantAr, i.variantEn, i.code, ...barcodes].join(" "));
+}
