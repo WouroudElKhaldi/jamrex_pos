@@ -581,6 +581,8 @@ model GoodsReceipt {
   number    Int
   /// head office, a supplier name… (suppliers become records in phase 2)
   source    String   @default("")
+  /// the supplier on file, when it came from one
+  supplierId String?
   reference String   @default("")
   note      String   @default("")
   actorId   String?
@@ -795,6 +797,8 @@ model Expense {
   kind        ExpenseKind @default(EXPENSE)
   /// who was paid (landlord, supplier, employee…)
   payee       String      @default("")
+  /// a goods payment to a supplier on file: also lowers what we owe them (SupplierMove PAYMENT)
+  supplierId  String?
   /// the day it was actually paid; may be earlier than when it was recorded
   paidAt      DateTime    @default(now())
   note        String      @default("")
@@ -807,6 +811,7 @@ model Expense {
   @@unique([branchId, number])
   @@index([branchId, at])
   @@index([branchId, paidAt])
+  @@index([supplierId])
 }
 
 model IncomeCategory {
@@ -1210,4 +1215,55 @@ model DebtPayment {
   @@index([customerId])
   @@index([employeeId, at])
   @@index([shiftId])
+}
+
+// ───────────────────────── Suppliers ─────────────────────────
+
+/// A supplier on file. Never deleted: deactivated, so their history stays readable.
+model Supplier {
+  id         String   @id @default(cuid())
+  branchId   String
+  name       String
+  /// lower-cased, Arabic letters unified, for searching
+  searchName String   @default("")
+  /// who to talk to there
+  contact    String   @default("")
+  phone      String   @default("")
+  address    String   @default("")
+  taxNumber  String   @default("")
+  notes      String   @default("")
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([branchId, searchName])
+}
+
+enum SupplierMoveKind {
+  /// what we owed them before this system
+  OPENING
+  PURCHASE
+  PAYMENT
+  RETURN
+  /// a correction or credit note, with a reason
+  ADJUST
+}
+
+/// APPEND-ONLY. What we owe each supplier: the balance is the sum of `amount`
+/// (+ we owe more, − we owe less), in base minor units.
+model SupplierMove {
+  id         BigInt           @id @default(autoincrement())
+  at         DateTime         @default(now())
+  branchId   String
+  supplierId String
+  amount     Int
+  kind       SupplierMoveKind
+  refType    String?
+  refId      String?
+  note       String           @default("")
+  actorId    String
+  actorName  String
+
+  @@index([supplierId, id])
+  @@index([refType, refId])
 }
