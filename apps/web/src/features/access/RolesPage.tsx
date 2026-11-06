@@ -37,9 +37,17 @@ export function RolesPage() {
       permissions: r.permissions.map((p) => ({ ...p, key: p.key as RoleInput["permissions"][number]["key"] })),
     });
 
+  // one row per role and permission, so who-can-do-what is easy to review
+  const exportRows = () => [
+    [t.roles.nameAr, t.roles.nameEn, t.roles.permissions, t.roles.limit, t.roles.scope, t.staff.title, t.exporting.active],
+    ...(roles.data ?? []).flatMap((r) =>
+      (r.permissions.length ? r.permissions : [null]).map((p) => [r.nameAr, r.nameEn, p ? p.key : "", p?.limit ?? null, p ? String(p.scope ?? "") : "", r.employeeCount, r.active ? t.exporting.yes : t.exporting.no]),
+    ),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.roles.title}
         subtitle={t.roles.subtitle}
         actions={canEdit && <Button icon={<Plus className="size-4" />} onClick={() => setDraft(blank())}>{t.roles.add}</Button>}

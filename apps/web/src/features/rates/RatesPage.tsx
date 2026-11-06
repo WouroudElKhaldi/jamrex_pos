@@ -12,6 +12,7 @@ import { useSession } from "@/app/session";
 import { Button, Field, Input } from "@/ui/controls";
 import { Alert, Badge, Card, PageHeader, Spinner } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
+import { stamp } from "@/ui/export";
 
 export const rateStatusQuery = { queryKey: ["rates"], queryFn: () => api.get<RateStatusDto>("/rates"), staleTime: 60_000 } as const;
 
@@ -22,9 +23,14 @@ export function RatesPage() {
   const money = useMoney();
   const foreign = money.currencies.filter((c) => !c.isBase && c.active);
 
+  const exportRows = () => [
+    [t.exporting.date, t.exporting.currency, t.rates.perDollar, t.exporting.status, t.exporting.by, t.rates.note],
+    ...(history.data ?? []).map((r) => [stamp(r.at), r.currencyCode, r.perBaseMajor, r.kind === "SET" ? t.rates.kindSET : t.rates.kindCONFIRM, r.actorName, r.note]),
+  ];
+
   return (
     <>
-      <PageHeader title={t.rates.title} subtitle={t.rates.subtitle} />
+      <PageHeader exportRows={exportRows} title={t.rates.title} subtitle={t.rates.subtitle} />
       {status.isPending || !money.ready ? (
         <Spinner />
       ) : (

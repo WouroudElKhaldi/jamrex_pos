@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { useI18n } from "@/i18n/i18n";
 import { Button } from "@/ui/controls";
 import { Badge, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
+import { fetchAllPages, stamp } from "@/ui/export";
 
 const TONE: Record<string, "ok" | "warn" | "danger" | "brand" | "neutral"> = {
   "auth.login": "ok",
@@ -27,9 +28,15 @@ export function AuditPage() {
   });
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
 
+  // the whole log, not only the loaded pages (capped at 50,000 events)
+  const exportRows = async () => {
+    const all = await fetchAllPages<AuditEventDto>("/audit");
+    return [[t.audit.when, t.audit.who, t.audit.what, t.audit.details, "IP"], ...all.map((e) => [stamp(e.at), e.actorName, e.action, e.summary, e.ip])];
+  };
+
   return (
     <>
-      <PageHeader title={t.audit.title} subtitle={t.audit.subtitle} />
+      <PageHeader exportRows={exportRows} title={t.audit.title} subtitle={t.audit.subtitle} />
       {q.isPending ? (
         <Spinner />
       ) : rows.length === 0 ? (

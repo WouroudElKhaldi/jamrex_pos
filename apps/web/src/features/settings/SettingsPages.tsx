@@ -98,9 +98,14 @@ export function BranchesPage() {
   const { t, pick } = useI18n();
   const branches = useBranches();
   const [draft, setDraft] = useState<BranchDraft | null>(null);
+  const exportRows = () => [
+    [t.settings.code, t.settings.nameAr, t.settings.nameEn, t.settings.addressAr, t.settings.addressEn, t.settings.phone, t.exporting.active],
+    ...(branches.data ?? []).map((b) => [b.code, b.nameAr, b.nameEn, b.addressAr, b.addressEn, b.phone, b.active ? t.exporting.yes : t.exporting.no]),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.settings.branchesTitle}
         subtitle={t.settings.branchesSubtitle}
         actions={<Button icon={<Plus className="size-4" />} onClick={() => setDraft(blankBranch())}>{t.settings.addBranch}</Button>}
@@ -188,9 +193,14 @@ export function CurrenciesPage() {
   const { t, pick, number } = useI18n();
   const currencies = useCurrencies();
   const [edit, setEdit] = useState<CurrencyDto | null>(null);
+  const exportRows = () => [
+    ["ISO", t.settings.nameAr, t.settings.nameEn, t.settings.symbol, t.settings.roundingStep, t.settings.base, t.exporting.active],
+    ...(currencies.data ?? []).map((c) => [c.code, c.nameAr, c.nameEn, c.symbol, c.roundingStep, c.isBase ? t.exporting.yes : "", c.active ? t.exporting.yes : t.exporting.no]),
+  ];
+
   return (
     <>
-      <PageHeader title={t.settings.currenciesTitle} subtitle={t.settings.currenciesSubtitle} />
+      <PageHeader exportRows={exportRows} title={t.settings.currenciesTitle} subtitle={t.settings.currenciesSubtitle} />
       {currencies.isPending ? (
         <Spinner />
       ) : (

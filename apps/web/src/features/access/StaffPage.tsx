@@ -36,9 +36,33 @@ export function StaffPage() {
     return b ? pick(b) : "…";
   };
 
+  const exRoles = useRoles();
+  const exBranches = useBranches();
+  const exportRows = () => {
+    const roleName = (id: string) => {
+      const r = exRoles.data?.find((x) => x.id === id);
+      return r ? pick(r) : "";
+    };
+    const branchName = (id: string | null) => {
+      const b = id ? exBranches.data?.find((x) => x.id === id) : null;
+      return b ? pick(b) : t.staff.allBranches;
+    };
+    return [
+      [t.staff.displayName, t.staff.username, t.staff.email, t.staff.roles, t.staff.lastSeen, t.exporting.active],
+      ...(employees.data ?? []).map((e) => [
+        e.displayName,
+        e.username,
+        e.email ?? "",
+        e.isOwner ? t.staff.owner : e.roles.map((r) => `${roleName(r.roleId)} (${branchName(r.branchId)})`).join("، "),
+        e.lastSeenAt ? e.lastSeenAt.slice(0, 16).replace("T", " ") : t.staff.never,
+        e.active ? (e.locked ? t.staff.locked : t.exporting.yes) : t.exporting.no,
+      ]),
+    ];
+  };
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.staff.title}
         subtitle={t.staff.subtitle}
         actions={canEdit && <Button icon={<UserPlus className="size-4" />} onClick={() => setDraft(blank())}>{t.staff.add}</Button>}

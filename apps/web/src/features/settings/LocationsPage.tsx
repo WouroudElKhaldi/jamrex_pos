@@ -21,9 +21,14 @@ export function LocationsPage() {
   const locations = useQuery(locationsQuery(me.branchId));
   const [draft, setDraft] = useState<Draft | null>(null);
   const canEdit = can("branches.manage");
+  const exportRows = () => [
+    [t.settings.nameAr, t.settings.nameEn, t.exporting.status, t.exporting.active],
+    ...(locations.data ?? []).map((l) => [l.nameAr, l.nameEn, t.morePages.kinds[l.kind], l.active ? t.exporting.yes : t.exporting.no]),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.morePages.locationsTitle}
         subtitle={t.morePages.locationsSubtitle}
         actions={
