@@ -1267,3 +1267,81 @@ model SupplierMove {
   @@index([supplierId, id])
   @@index([refType, refId])
 }
+
+// ───────────────────────── Quotations & invoices ─────────────────────────
+
+enum QuoteStatus {
+  OPEN
+  ACCEPTED
+  CANCELLED
+}
+
+/// A priced offer for a customer. No stock or cash moves. Its lines are frozen; only the status changes
+/// (accepted when a sale takes it up, or cancelled).
+model Quote {
+  id           String      @id @default(cuid())
+  branchId     String
+  number       Int
+  customerId   String?
+  customerName String      @default("")
+  priceListId  String
+  taxBp        Int         @default(0)
+  subtotal     Int
+  discount     Int
+  total        Int
+  discountBp   Int         @default(0)
+  validUntil   DateTime
+  note         String      @default("")
+  status       QuoteStatus @default(OPEN)
+  saleId       String?
+  closedById   String?
+  closedByName String?
+  closedAt     DateTime?
+  actorId      String
+  actorName    String
+  at           DateTime    @default(now())
+
+  lines QuoteLine[]
+
+  @@unique([branchId, number])
+  @@index([branchId, at])
+  @@index([customerId])
+}
+
+/// APPEND-ONLY.
+model QuoteLine {
+  id         String @id @default(cuid())
+  quoteId    String
+  itemId     String
+  packId     String
+  nameAr     String
+  nameEn     String
+  qty        Int
+  qtyBase    Int
+  unitPrice  Int
+  discountBp Int    @default(0)
+  lineTotal  Int
+  quote      Quote  @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+
+  @@index([quoteId])
+}
+
+/// APPEND-ONLY. The formal tax document for a sale, issued once per sale. Its lines and totals are the sale's.
+model Invoice {
+  id                String   @id @default(cuid())
+  branchId          String
+  number            Int
+  saleId            String   @unique
+  customerId        String?
+  customerName      String
+  customerAddress   String   @default("")
+  customerPhone     String   @default("")
+  customerTaxNumber String   @default("")
+  note              String   @default("")
+  actorId           String
+  actorName         String
+  at                DateTime @default(now())
+
+  @@unique([branchId, number])
+  @@index([branchId, at])
+}
