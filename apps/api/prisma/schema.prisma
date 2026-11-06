@@ -806,6 +806,8 @@ model Sale {
   cashPlaceId   String
   employeeId    String
   employeeName  String
+  /// the customer's name as typed at the till (optional); printed on the receipt
+  customerName  String   @default("")
   priceListId   String
   /// base minor units (USD cents)
   subtotal      Int

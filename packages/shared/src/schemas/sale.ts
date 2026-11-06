@@ -17,6 +17,8 @@ export const saleInput = z
     clientRef: z.string().uuid(),
     lines: z.array(saleLineInput).min(1).max(300),
     discountBp: bp.default(0),
+    /** optional, typed by the cashier; shown on the receipt */
+    customerName: optionalText(60),
     tendered: z.record(currencyCode, cashAmount),
     /** which change plan the cashier picked: a currency code or "mixed" */
     changeKind: z.string().max(10).optional(),

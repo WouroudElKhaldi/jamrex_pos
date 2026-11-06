@@ -64,6 +64,7 @@ export class SalesService {
       at: s.at.toISOString(),
       shiftId: s.shiftId,
       employeeName: s.employeeName,
+      customerName: s.customerName,
       lines: s.lines.map((l) => ({
         id: l.id,
         itemId: l.itemId,
@@ -191,6 +192,7 @@ export class SalesService {
           cashPlaceId: shift.cashPlaceId,
           employeeId: actor.employeeId,
           employeeName: actor.displayName,
+          customerName: input.customerName ?? "",
           priceListId: RETAIL_LIST,
           subtotal: cart.subtotal,
           discount: cart.discount,

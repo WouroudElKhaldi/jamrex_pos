@@ -383,6 +383,7 @@ export interface SaleDto {
   at: string;
   shiftId: string;
   employeeName: string;
+  customerName: string;
   lines: SaleLineDto[];
   subtotal: number;
   discount: number;
