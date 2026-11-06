@@ -6,6 +6,13 @@ import { api } from "./api";
 export const currenciesQuery = { queryKey: ["currencies"], queryFn: () => api.get<CurrencyDto[]>("/currencies"), staleTime: 300_000 } as const;
 
 /**
+ * Every amount is wrapped in a left-to-right isolate (U+2066 … U+2069) so that inside Arabic,
+ * right-to-left text the sign, digits and symbol are never reordered: "-$9.25" stays "-$9.25"
+ * and "-1,120,000 ل.ل." doesn't become "ل.ل. 1,120,000-". The marks are invisible.
+ */
+const ltr = (s: string) => `⁦${s}⁩`;
+
+/**
  * Money on screen. Amounts are integers in minor units everywhere; this is the only place they
  * become text, and parsing goes through the shared exact parser (no floating point).
  */
@@ -22,7 +29,7 @@ export function useMoney() {
       // the sign goes before the symbol: -$1,499.44, not $-1,499.44
       const sign = minor < 0 ? "-" : "";
       const n = formatAmount(Math.abs(minor), c.minorUnits);
-      return c.symbol === "$" ? `${sign}$${n}` : `${sign}${n} ${c.symbol}`;
+      return ltr(c.symbol === "$" ? `${sign}$${n}` : `${sign}${n} ${c.symbol}`);
     },
     [base, byCode],
   );
@@ -31,11 +38,12 @@ export function useMoney() {
   const formatMilli = useCallback(
     (milli: number | null | undefined) => {
       if (milli === null || milli === undefined || !base) return "—";
+      const sign = milli < 0 ? "-" : "";
       const digits = base.minorUnits + 3;
-      const text = formatAmount(milli, digits).replace(/0+$/, "").replace(/\.$/, "");
+      const text = formatAmount(Math.abs(milli), digits).replace(/0+$/, "").replace(/\.$/, "");
       const [w, f = ""] = text.split(".");
       const shown = f.length < base.minorUnits ? `${w}.${f.padEnd(base.minorUnits, "0")}` : `${w}.${f}`;
-      return base.symbol === "$" ? `$${shown}` : `${shown} ${base.symbol}`;
+      return ltr(base.symbol === "$" ? `${sign}$${shown}` : `${sign}${shown} ${base.symbol}`);
     },
     [base],
   );

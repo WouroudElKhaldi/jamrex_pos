@@ -93,3 +93,9 @@ body {
   .receipt { position: absolute; inset: 0 auto auto 0; width: 80mm; border: 0; border-radius: 0; padding: 0; }
   @page { size: 80mm auto; margin: 2mm; }
 }
+
+/* Printing a report: only the report, on A4. (A receipt on screen takes precedence: see above.) */
+@media print {
+  body:not(:has(.receipt)) .print-area, body:not(:has(.receipt)) .print-area * { visibility: visible; }
+  body:not(:has(.receipt)) .print-area { position: absolute; inset: 0; width: 100%; }
+}
