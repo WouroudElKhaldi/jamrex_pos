@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gift, Printer, Receipt as ReceiptIcon, RotateCcw, XCircle } from "lucide-react";
+import { FileCheck2, Gift, Printer, Receipt as ReceiptIcon, RotateCcw, XCircle } from "lucide-react";
+import { useNavigate } from "react-router";
 import { asBase, fromBase, returnShare, roundToStep, type SaleDto, type SaleReturnDto, type TillStateDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -14,6 +15,7 @@ import { Alert, Badge, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { DataTable, FilterBar, useServerList, type Column, type Filter } from "@/ui/table";
 import { useToast } from "@/ui/toast";
 import { ReceiptView } from "../sell/Receipt";
+import { IssueInvoiceSheet } from "../documents/InvoicesPages";
 import { fetchAllPages, useMajor, stamp } from "@/ui/export";
 
 function status(s: SaleDto): { label: "voided" | "returned" | "partReturned" | null; tone: "danger" | "warn" | "neutral" } {
@@ -136,12 +138,15 @@ export function SaleSheet({ saleId, onClose }: { saleId: string; onClose(): void
   const { can } = useSession();
   const money = useMoney();
   const sale = useQuery({ queryKey: ["sale", saleId], queryFn: () => api.get<SaleDto>(`/sales/${saleId}`) });
-  const [view, setView] = useState<"detail" | "copy" | "gift" | "return" | "void">("detail");
+  const [view, setView] = useState<"detail" | "copy" | "gift" | "return" | "void" | "invoice">("detail");
+  const invoice = useQuery({ queryKey: ["invoices", "for-sale", saleId], queryFn: () => api.get<{ invoice: { id: string; number: number } | null }>(`/invoices/for-sale/${saleId}`), enabled: can("sales.invoice") });
+  const navigate = useNavigate();
   const s = sale.data;
   if (!s) return <Sheet open onClose={onClose} title={t.sales.title}><Spinner /></Sheet>;
   if (view === "copy" || view === "gift") return <ReceiptView sale={s} copy={view === "copy"} gift={view === "gift"} onClose={() => setView("detail")} />;
   if (view === "return") return <ReturnSheet sale={s} onClose={() => setView("detail")} />;
   if (view === "void") return <VoidSheet sale={s} onClose={() => setView("detail")} />;
+  if (view === "invoice") return <IssueInvoiceSheet sale={s} onClose={() => setView("detail")} />;
 
   const returnable = !s.voided && s.lines.some((l) => l.returnedQty < l.qty);
   return (
@@ -196,6 +201,16 @@ export function SaleSheet({ saleId, onClose }: { saleId: string; onClose(): void
           <Button variant="secondary" icon={<Gift className="size-4" />} onClick={() => setView("gift")}>
             {t.sales.giftReceipt}
           </Button>
+          {can("sales.invoice") && invoice.data?.invoice && (
+            <Button variant="secondary" icon={<FileCheck2 className="size-4" />} onClick={() => navigate(`/invoices/${invoice.data!.invoice!.id}`)}>
+              {f(t.invoices.view, { n: docNo("invoice", invoice.data.invoice.number) })}
+            </Button>
+          )}
+          {can("sales.invoice") && invoice.data && !invoice.data.invoice && !s.voided && (
+            <Button variant="secondary" icon={<FileCheck2 className="size-4" />} onClick={() => setView("invoice")}>
+              {t.invoices.issue}
+            </Button>
+          )}
           {can("sell.return") && returnable && (
             <Button variant="secondary" icon={<RotateCcw className="size-4" />} onClick={() => setView("return")}>
               {t.sales.returnItems}

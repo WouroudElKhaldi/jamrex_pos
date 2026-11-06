@@ -75,6 +75,7 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
         tendered,
         changeKind: plan?.kind,
         expectedTotal: total,
+        quoteId: cart.quoteId ?? undefined,
       }),
     onSuccess: onPaid,
   });

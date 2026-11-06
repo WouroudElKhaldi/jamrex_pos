@@ -1,15 +1,16 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Clock, Languages, Minus, PauseCircle, Percent, Plus, ScanLine, Trash2, UserRound, X } from "lucide-react";
-import { fromBase, roundToStep, type HeldSaleDto, type ItemDto, type MyStockDto, type Page, type SaleDto, type ScanResultDto, type TillStateDto } from "@pos/shared";
+import { AlertTriangle, ArrowRight, Clock, FileText, Languages, Minus, PauseCircle, Percent, Plus, ScanLine, Trash2, UserRound, X } from "lucide-react";
+import { fromBase, priceCart, roundToStep, type HeldSaleDto, type ItemDto, type MyStockDto, type Page, type QuoteDto, type SaleDto, type ScanResultDto, type TillStateDto } from "@pos/shared";
 import { api, ApiFailure } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useErrorText } from "@/lib/errors";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
-import { Button, Input } from "@/ui/controls";
+import { Button, Field, Input } from "@/ui/controls";
+import { useDocuments } from "@/lib/documents";
 import { Alert, Sheet, Spinner } from "@/ui/layout";
 import { categoriesQuery } from "../products/ProductsPage";
 import { lineFrom, priceOf, pricedCurrencies, useCart } from "./cart";
@@ -48,6 +49,35 @@ export function SellPage() {
   const [discountFor, setDiscountFor] = useState<string | "cart" | null>(null);
   const [picking, setPicking] = useState<ProductGroup | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const { docNo } = useDocuments();
+  const navigate = useNavigate();
+
+  // «Open in the till» from a quotation: its lines come in at today's prices, and the sale takes it up
+  const [params, setParams] = useSearchParams();
+  const quoteParam = params.get("quote");
+  const loadingQuote = useRef<string | null>(null);
+  useEffect(() => {
+    if (!quoteParam || loadingQuote.current === quoteParam) return;
+    loadingQuote.current = quoteParam;
+    void (async () => {
+      try {
+        const q = await api.get<QuoteDto>(`/quotes/${quoteParam}`);
+        const lines = [];
+        for (const l of q.lines) {
+          const r = await api.get<ScanResultDto>(`/packs/${l.packId}`);
+          lines.push({ ...lineFrom(r.item, r.pack, l.qty, q.priceList), discountBp: l.discountBp });
+        }
+        cart.replace(lines, q.discountBp, q.customerName, q.priceList, q.id);
+        const now = priceCart(lines, q.discountBp).total;
+        setNotice(now === q.total ? f(t.quotes.loaded, { n: docNo("quote", q.number) }) : f(t.quotes.pricesChanged, { then: money.format(q.total), now: money.format(now) }));
+      } catch (e) {
+        setNotice(err.message(e));
+      } finally {
+        setParams({}, { replace: true });
+      }
+    })();
+  }, [quoteParam, cart, docNo, err, f, money, setParams, t]);
   const search = useDeferredValue(text.trim());
 
   const currencies = useMemo(() => pricedCurrencies(money.currencies, till.data?.rates ?? {}), [money.currencies, till.data?.rates]);
@@ -455,7 +485,7 @@ export function SellPage() {
                   ))}
                 </div>
               </div>
-              {(can("sell.discount") || can("sell.hold")) && (
+              {(can("sell.discount") || can("sell.hold") || can("sales.quote")) && (
                 <div className="mt-3 flex gap-2">
                   {can("sell.discount") && (
                     <Button variant="secondary" className="flex-1" icon={<Percent className="size-4" />} onClick={() => setDiscountFor("cart")} disabled={!cart.lines.length}>
@@ -465,6 +495,11 @@ export function SellPage() {
                   {can("sell.hold") && (
                     <Button variant="secondary" className="flex-1" icon={<PauseCircle className="size-4" />} onClick={() => hold.mutate()} loading={hold.isPending} disabled={!cart.lines.length} title="F8">
                       {t.sell.hold}
+                    </Button>
+                  )}
+                  {can("sales.quote") && (
+                    <Button variant="secondary" className="flex-1" icon={<FileText className="size-4" />} onClick={() => setQuoting(true)} disabled={!cart.lines.length}>
+                      {t.quotes.save}
                     </Button>
                   )}
                 </div>
@@ -493,6 +528,16 @@ export function SellPage() {
         />
       )}
       {receipt && <ReceiptView sale={receipt} onClose={() => setReceipt(null)} />}
+      {quoting && (
+        <QuoteSheet
+          cart={cart}
+          onClose={() => setQuoting(false)}
+          onSaved={(q) => {
+            cart.clear();
+            navigate(`/quotations/${q.id}`);
+          }}
+        />
+      )}
       {picking && (
         <VariantPicker
           group={picking}
@@ -593,6 +638,54 @@ function HeldSheet({ onClose, onResume, hasCart }: { onClose(): void; onResume(l
           </li>
         ))}
       </ul>
+    </Sheet>
+  );
+}
+
+/** Keep the cart as a quotation: prices frozen on the server, nothing leaves stock. */
+function QuoteSheet({ cart, onClose, onSaved }: { cart: ReturnType<typeof useCart>; onClose(): void; onSaved(q: QuoteDto): void }) {
+  const { t } = useI18n();
+  const err = useErrorText();
+  const qc = useQueryClient();
+  const [customerName, setCustomerName] = useState(cart.customerName);
+  const [days, setDays] = useState("15");
+  const [note, setNote] = useState("");
+  const validDays = Number(days);
+  const save = useMutation({
+    mutationFn: () =>
+      api.post<QuoteDto>("/quotes", {
+        lines: cart.lines.map((l) => ({ packId: l.packId, qty: l.qty, discountBp: l.discountBp })),
+        discountBp: cart.discountBp,
+        priceList: cart.priceList,
+        customerName: customerName.trim(),
+        validDays,
+        note,
+      }),
+    onSuccess: async (q) => {
+      await qc.invalidateQueries({ queryKey: ["quotes"] });
+      onSaved(q);
+    },
+  });
+  const okDays = Number.isInteger(validDays) && validDays >= 1 && validDays <= 365;
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={t.quotes.saveTitle}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button>
+          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!okDays}>{t.app.save}</Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-ink-2">{t.quotes.saveHint}</p>
+        <Field label={t.sell.customerName}>{(p) => <Input {...p} value={customerName} onChange={(e) => setCustomerName(e.target.value)} autoFocus />}</Field>
+        <Field label={t.quotes.validDays}>{(p) => <Input {...p} value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} inputMode="numeric" dir="ltr" />}</Field>
+        <Field label={`${t.exporting.note} (${t.app.optional})`}>{(p) => <Input {...p} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+        {save.isError && <Alert>{err.message(save.error)}</Alert>}
+      </div>
     </Sheet>
   );
 }

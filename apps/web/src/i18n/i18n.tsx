@@ -17,6 +17,8 @@ interface I18n {
   pick<T extends { nameAr: string; nameEn: string }>(r: T): string;
   number(n: number, opts?: Intl.NumberFormatOptions): string;
   dateTime(iso: string): string;
+  /** the date alone */
+  day(iso: string): string;
   ago(iso: string): string;
 }
 
@@ -60,6 +62,7 @@ export function I18nProvider({ children, digits = "latn" }: { children: ReactNod
       pick: (r) => (locale === "ar" ? r.nameAr : r.nameEn) || r.nameEn || r.nameAr,
       number: num,
       dateTime: (iso) => new Intl.DateTimeFormat(tag, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)),
+      day: (iso) => new Intl.DateTimeFormat(tag, { dateStyle: "medium" }).format(new Date(iso)),
       ago: (iso) => {
         const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
         if (mins < 1) return t.time.justNow;

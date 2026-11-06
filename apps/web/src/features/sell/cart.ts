@@ -38,7 +38,9 @@ export interface Cart {
   setDiscount(bp: number): void;
   remove(packId: string): void;
   clear(): void;
-  replace(lines: CartLine[], discountBp: number, customerName?: string, priceList?: PriceListKey): void;
+  replace(lines: CartLine[], discountBp: number, customerName?: string, priceList?: PriceListKey, quoteId?: string | null): void;
+  /** the quotation this cart was opened from; the sale marks it accepted */
+  quoteId: string | null;
 }
 
 export function lineFrom(item: ItemDto, pack: PackDto, qty: number, list: PriceListKey = "retail"): CartLine {
@@ -64,6 +66,7 @@ export function useCart(): Cart {
   const [discountBp, setDiscountBp] = useState(0);
   const [customerName, setCustomerName] = useState("");
   const [priceList, setList] = useState<PriceListKey>("retail");
+  const [quoteId, setQuoteId] = useState<string | null>(null);
   const setPriceList = useCallback((list: PriceListKey) => {
     setList(list);
     setLines((ls) => ls.map((l) => ({ ...l, unitPrice: list === "wholesale" ? (l.wholesalePrice ?? l.retailPrice) : l.retailPrice })));
@@ -88,15 +91,17 @@ export function useCart(): Cart {
     setLines([]);
     setDiscountBp(0);
     setCustomerName("");
+    setQuoteId(null);
   }, []);
-  const replace = useCallback((next: CartLine[], bp: number, name = "", list: PriceListKey = "retail") => {
+  const replace = useCallback((next: CartLine[], bp: number, name = "", list: PriceListKey = "retail", quote: string | null = null) => {
+    setQuoteId(quote);
     setList(list);
     setLines(next);
     setDiscountBp(bp);
     setCustomerName(name);
   }, []);
 
-  return { lines, discountBp, customerName, setCustomerName, priceList, setPriceList, priced, add, setQty, setLineDiscount, setDiscount: setDiscountBp, remove, clear, replace };
+  return { lines, discountBp, customerName, setCustomerName, priceList, setPriceList, priced, add, setQty, setLineDiscount, setDiscount: setDiscountBp, remove, clear, replace, quoteId };
 }
 
 /** Accepted currencies with today's rates, in the shape the shared money code expects. */

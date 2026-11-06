@@ -50,6 +50,8 @@ import { TripPathPage } from "./features/vans/TripPathPage";
 import { CustomersPage } from "./features/customers/CustomersPage";
 import { CustomerPage } from "./features/customers/CustomerPage";
 import { ReceivablesPage } from "./features/customers/ReceivablesPage";
+import { QuotePage, QuotesPage } from "./features/documents/QuotesPages";
+import { InvoicePage, InvoicesPage } from "./features/documents/InvoicesPages";
 import { SuppliersPage } from "./features/suppliers/SuppliersPage";
 import { SupplierPage } from "./features/suppliers/SupplierPage";
 import { AppLayout } from "./features/mobile/AppLayout";
@@ -119,6 +121,10 @@ const router = createBrowserRouter([{ errorElement: <CrashPage />, children: [
               { index: true, element: <Landing /> },
               { path: "/customers", element: <RequirePermission anyOf={["customers.view"]}><CustomersPage /></RequirePermission> },
               { path: "/customers/:id", element: <RequirePermission anyOf={["customers.view"]}><CustomerPage /></RequirePermission> },
+              { path: "/quotations", element: <RequirePermission anyOf={["sales.quote"]}><QuotesPage /></RequirePermission> },
+              { path: "/quotations/:id", element: <RequirePermission anyOf={["sales.quote"]}><QuotePage /></RequirePermission> },
+              { path: "/invoices", element: <RequirePermission anyOf={["sales.invoice"]}><InvoicesPage /></RequirePermission> },
+              { path: "/invoices/:id", element: <RequirePermission anyOf={["sales.invoice"]}><InvoicePage /></RequirePermission> },
               { path: "/suppliers", element: <RequirePermission anyOf={["suppliers.manage", "supplier.pay"]}><SuppliersPage /></RequirePermission> },
               { path: "/suppliers/:id", element: <RequirePermission anyOf={["suppliers.manage", "supplier.pay"]}><SupplierPage /></RequirePermission> },
               { path: "/reports/receivables", element: <RequirePermission anyOf={["customers.view"]}><ReceivablesPage /></RequirePermission> },

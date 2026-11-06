@@ -90,8 +90,8 @@ export function useNav(): NavSection[] {
         { to: "/sell", label: m.pos, icon: <ShoppingCart className={i} />, anyOf: ["sell"] },
         { to: "/sales", label: m.sales, icon: <ReceiptText className={i} />, anyOf: sales },
         { to: "/sales/returns", label: m.returns, icon: <RotateCcw className={i} />, anyOf: sales },
-        { to: "/quotations", label: m.quotations, icon: <FileText className={i} />, soon: 2 },
-        { to: "/invoices", label: m.invoices, icon: <Receipt className={i} />, soon: 2 },
+        { to: "/quotations", label: m.quotations, icon: <FileText className={i} />, anyOf: ["sales.quote"] },
+        { to: "/invoices", label: m.invoices, icon: <Receipt className={i} />, anyOf: ["sales.invoice"] },
       ],
     },
     {
