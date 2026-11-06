@@ -54,6 +54,8 @@ import { DocumentsController } from "./modules/sales/documents.controller";
 import { DocumentsService } from "./modules/sales/documents.service";
 import { SupplierLedger } from "./modules/suppliers/supplier.ledger";
 import { SuppliersController } from "./modules/suppliers/suppliers.controller";
+import { PurchaseReturnsController } from "./modules/suppliers/purchase-returns.controller";
+import { PurchaseReturnsService } from "./modules/suppliers/purchase-returns.service";
 import { SuppliersService } from "./modules/suppliers/suppliers.service";
 import { PushController } from "./modules/push/push.controller";
 import { PushService } from "./modules/push/push.service";
@@ -64,7 +66,7 @@ import { PushService } from "./modules/push/push.service";
     // general request ceiling per client; sensitive routes set their own tighter limits
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
   ],
-  controllers: [SettingsController, SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, SuppliersController, DocumentsController, PushController],
+  controllers: [SettingsController, SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, SuppliersController, PurchaseReturnsController, DocumentsController, PushController],
   providers: [
     { provide: ENV, useFactory: () => loadEnv() },
     AuditService,
@@ -97,6 +99,7 @@ import { PushService } from "./modules/push/push.service";
     CustomersService,
     SupplierLedger,
     SuppliersService,
+    PurchaseReturnsService,
     DocumentsService,
     // order matters: rate limit → CSRF → authentication & permissions
     { provide: APP_GUARD, useClass: ThrottlerGuard },

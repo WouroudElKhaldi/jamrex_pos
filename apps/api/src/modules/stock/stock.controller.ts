@@ -61,6 +61,12 @@ export class StockController {
     return this.stock.receipts(q);
   }
 
+  @RequireAnyPermission("stock.view", "suppliers.manage", "supplier.pay", "supplier.return")
+  @Get("receipts/:id")
+  receipt(@IdParam() id: string): Promise<GoodsReceiptDto> {
+    return this.stock.receiptHere(id);
+  }
+
   @RequirePermission("stock.receive")
   @Post("receipts")
   receive(@ZBody(receiveInput) input: ReceiveInput): Promise<GoodsReceiptDto> {

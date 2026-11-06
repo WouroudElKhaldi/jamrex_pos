@@ -107,11 +107,12 @@ export class SuppliersService {
     await this.ledger.supplier(this.db, id, branchId, "id");
     const moves = await this.db.supplierMove.findMany({ where: { supplierId: id }, orderBy: { id: "desc" }, take: STATEMENT_ROWS });
     const refs = (type: string) => moves.flatMap((m) => (m.refType === type && m.refId ? [m.refId] : []));
-    const [receipts, payments] = await Promise.all([
+    const [receipts, payments, returns] = await Promise.all([
       this.db.goodsReceipt.findMany({ where: { id: { in: refs("receipt") } }, select: { id: true, number: true } }),
       this.db.expense.findMany({ where: { id: { in: refs("expense") } }, select: { id: true, number: true } }),
+      this.db.purchaseReturn.findMany({ where: { id: { in: refs("purchaseReturn") } }, select: { id: true, number: true } }),
     ]);
-    const numbers = new Map([...receipts, ...payments].map((r) => [r.id, r.number]));
+    const numbers = new Map([...receipts, ...payments, ...returns].map((r) => [r.id, r.number]));
     let balance = await this.ledger.balance(this.db, id);
     return moves.map((m) => {
       const line: SupplierStatementLineDto = { id: m.id.toString(), at: m.at.toISOString(), kind: m.kind, amount: m.amount, balance, refId: m.refId, number: m.refId ? (numbers.get(m.refId) ?? null) : null, note: m.note, actorName: m.actorName };

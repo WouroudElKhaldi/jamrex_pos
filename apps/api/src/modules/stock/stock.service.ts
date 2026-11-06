@@ -289,9 +289,18 @@ export class StockService {
     return this.receipt(id);
   }
 
+  /** One receipt of this branch. */
+  async receiptHere(id: string): Promise<GoodsReceiptDto> {
+    const { branchId } = this.ctx();
+    if (!(await this.db.goodsReceipt.findFirst({ where: { id, branchId }, select: { id: true } }))) throw new AppError("not_found");
+    return this.receipt(id);
+  }
+
   async receipt(id: string): Promise<GoodsReceiptDto> {
     const r = await this.db.goodsReceipt.findUnique({ where: { id }, include: { lines: true } });
     if (!r) throw new AppError("not_found");
+    const back = await this.db.purchaseReturnLine.groupBy({ by: ["receiptLineId"], where: { receiptLineId: { in: r.lines.map((l) => l.id) } }, _sum: { qtyPacks: true } });
+    const returnedPacks = new Map(back.map((b) => [b.receiptLineId, b._sum.qtyPacks ?? 0]));
     const names = new Map((await this.db.item.findMany({ where: { id: { in: r.lines.map((l) => l.itemId) } }, select: { id: true, nameAr: true, nameEn: true, sizeAr: true, sizeEn: true, variantAr: true, variantEn: true } })).map((i) => [i.id, i]));
     const label = (id: string, ar: boolean) => { const i = names.get(id); return i ? [ar ? i.nameAr : i.nameEn, ar ? i.sizeAr : i.sizeEn, ar ? i.variantAr : i.variantEn].filter(Boolean).join(" · ") : ""; };
     return {
@@ -303,8 +312,9 @@ export class StockService {
       note: r.note,
       actorName: r.actorName,
       at: r.at.toISOString(),
-      lines: r.lines.map((l) => ({ itemId: l.itemId, nameAr: label(l.itemId, true), nameEn: label(l.itemId, false), packId: l.packId, qtyPacks: l.qtyPacks, qtyBase: l.qtyBase, locationId: l.locationId, form: l.form, unitCostMilli: l.unitCostMilli })),
+      lines: r.lines.map((l) => ({ id: l.id, returnedPacks: returnedPacks.get(l.id) ?? 0, itemId: l.itemId, nameAr: label(l.itemId, true), nameEn: label(l.itemId, false), packId: l.packId, qtyPacks: l.qtyPacks, qtyBase: l.qtyBase, locationId: l.locationId, form: l.form, unitCostMilli: l.unitCostMilli })),
       total: Math.round(r.lines.reduce((s, l) => s + l.qtyPacks * l.qtyBase * l.unitCostMilli, 0) / 1000),
+      returned: Math.round(r.lines.reduce((s, l) => s + (returnedPacks.get(l.id) ?? 0) * l.qtyBase * l.unitCostMilli, 0) / 1000),
     };
   }
 
