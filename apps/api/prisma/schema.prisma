@@ -607,8 +607,10 @@ model GoodsReceiptLine {
   qtyBase       Int
   locationId    String
   form          StockForm
-  /// cost of ONE base unit, milli-minor units
+  /// cost of ONE base unit, milli-minor units (net of discountBp)
   unitCostMilli Int
+  /// the supplier's discount on this line, basis points
+  discountBp    Int          @default(0)
   receipt       GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
 }
 
@@ -1223,20 +1225,23 @@ model DebtPayment {
 
 /// A supplier on file. Never deleted: deactivated, so their history stays readable.
 model Supplier {
-  id         String   @id @default(cuid())
-  branchId   String
-  name       String
+  id               String   @id @default(cuid())
+  branchId         String
+  name             String
   /// lower-cased, Arabic letters unified, for searching
-  searchName String   @default("")
+  searchName       String   @default("")
   /// who to talk to there
-  contact    String   @default("")
-  phone      String   @default("")
-  address    String   @default("")
-  taxNumber  String   @default("")
-  notes      String   @default("")
-  active     Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  contact          String   @default("")
+  phone            String   @default("")
+  address          String   @default("")
+  taxNumber        String   @default("")
+  notes            String   @default("")
+  email            String   @default("")
+  /// days they give us to pay a purchase; 0 = due on delivery
+  paymentTermsDays Int      @default(0)
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@index([branchId, searchName])
 }
