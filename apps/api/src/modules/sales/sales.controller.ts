@@ -2,11 +2,14 @@ import { Controller, Get, Post } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import {
   holdInput,
+  returnInput,
   saleInput,
   salesQuery,
   voidInput,
   type HeldSaleDto,
   type HoldInput,
+  type ReturnInput,
+  type SaleReturnDto,
   type SaleDto,
   type SaleInput,
   type SalesQuery,
@@ -15,11 +18,35 @@ import {
 } from "@pos/shared";
 import { IdParam, ZBody, ZQuery } from "../../core/http/zod.pipe";
 import { RequirePermission } from "../auth/decorators";
+import { dayAfter, dayStart } from "../cash/cash.service";
+import { ReturnsService } from "./returns.service";
 import { SalesService } from "./sales.service";
 
 @Controller("sales")
 export class SalesController {
-  constructor(private readonly sales: SalesService) {}
+  constructor(
+    private readonly sales: SalesService,
+    private readonly returns: ReturnsService,
+  ) {}
+
+  // ── returns (declared before :id routes so the paths don't collide) ──
+  @RequirePermission("sell.return")
+  @Post("returns")
+  createReturn(@ZBody(returnInput) input: ReturnInput): Promise<SaleReturnDto> {
+    return this.returns.create(input);
+  }
+
+  @RequirePermission("sales.view")
+  @Get("returns")
+  listReturns(@ZQuery(salesQuery) q: SalesQuery): Promise<SaleReturnDto[]> {
+    return this.returns.list({ from: q.from ? dayStart(q.from) : undefined, to: q.to ? dayAfter(q.to) : undefined });
+  }
+
+  @RequirePermission("sales.view")
+  @Get("returns/:id")
+  getReturn(@IdParam() id: string): Promise<SaleReturnDto> {
+    return this.returns.get(id);
+  }
 
   @RequirePermission("sell")
   @Get("till")

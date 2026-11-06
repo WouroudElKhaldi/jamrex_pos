@@ -33,6 +33,9 @@ import { CashLedger } from "./modules/cash/cash.ledger";
 import { CashService } from "./modules/cash/cash.service";
 import { SalesController } from "./modules/sales/sales.controller";
 import { SalesService } from "./modules/sales/sales.service";
+import { ReturnsService } from "./modules/sales/returns.service";
+import { ReportsController } from "./modules/reports/reports.controller";
+import { ReportsService } from "./modules/reports/reports.service";
 import { StockLedger } from "./modules/stock/stock.ledger";
 import { StockService } from "./modules/stock/stock.service";
 
@@ -42,7 +45,7 @@ import { StockService } from "./modules/stock/stock.service";
     // general request ceiling per client; sensitive routes set their own tighter limits
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
   ],
-  controllers: [SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, SalesController],
+  controllers: [SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, SalesController, ReportsController],
   providers: [
     { provide: ENV, useFactory: () => loadEnv() },
     AuditService,
@@ -62,6 +65,8 @@ import { StockService } from "./modules/stock/stock.service";
     CashLedger,
     CashService,
     SalesService,
+    ReturnsService,
+    ReportsService,
     // order matters: rate limit → CSRF → authentication & permissions
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },

@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { Prisma, Sale, SaleLine, SaleVoid } from "@prisma/client";
+import type { Prisma, Sale, SaleLine, SaleReturn, SaleReturnLine, SaleVoid } from "@prisma/client";
 import {
   asBase,
   effectiveDiscountBp,
@@ -28,6 +28,7 @@ import { RatesService } from "../rates/rates.service";
 import { StockLedger, type MoveSpec } from "../stock/stock.ledger";
 
 type SaleRow = Sale & { lines: SaleLine[]; voids: SaleVoid[] };
+type ReturnRow = SaleReturn & { lines: SaleReturnLine[] };
 const asRecord = (j: Prisma.JsonValue): Record<string, number> => (j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, number>) : {});
 
 @Injectable()
@@ -54,8 +55,9 @@ export class SalesService {
     return ctx.permissions;
   }
 
-  private toDto(s: SaleRow): SaleDto {
+  private toDto(s: SaleRow, returns: ReturnRow[] = []): SaleDto {
     const v = s.voids[0];
+    const returnedLines = (lineId: string) => returns.flatMap((r) => r.lines).filter((l) => l.saleLineId === lineId);
     return {
       id: s.id,
       number: s.number,
@@ -63,6 +65,7 @@ export class SalesService {
       shiftId: s.shiftId,
       employeeName: s.employeeName,
       lines: s.lines.map((l) => ({
+        id: l.id,
         itemId: l.itemId,
         packId: l.packId,
         nameAr: l.nameAr,
@@ -72,6 +75,8 @@ export class SalesService {
         unitPrice: l.unitPrice,
         discountBp: l.discountBp,
         lineTotal: l.lineTotal,
+        returnedQty: returnedLines(l.id).reduce((n, x) => n + x.qty, 0),
+        returnedAmount: returnedLines(l.id).reduce((n, x) => n + x.amount, 0),
       })),
       subtotal: s.subtotal,
       discount: s.discount,
@@ -83,13 +88,22 @@ export class SalesService {
       roundingMilli: s.roundingMilli,
       approvedBy: s.approvedBy,
       voided: v ? { reason: v.reason, actorName: v.actorName, at: v.at.toISOString() } : null,
+      returns: returns.map((r) => ({ id: r.id, number: r.number, total: r.total, at: r.at.toISOString() })),
     };
+  }
+
+  /** Returns made against these sales, grouped by sale id. */
+  private async returnsOf(saleIds: string[]): Promise<Map<string, ReturnRow[]>> {
+    const rows = saleIds.length ? await this.db.saleReturn.findMany({ where: { saleId: { in: saleIds } }, include: { lines: true }, orderBy: { number: "asc" } }) : [];
+    const out = new Map<string, ReturnRow[]>();
+    for (const r of rows) out.set(r.saleId, [...(out.get(r.saleId) ?? []), r]);
+    return out;
   }
 
   private async load(id: string): Promise<SaleDto> {
     const s = await this.db.sale.findUnique({ where: { id }, include: { lines: true, voids: true } });
     if (!s) throw new AppError("not_found");
-    return this.toDto(s);
+    return this.toDto(s, (await this.returnsOf([s.id])).get(s.id));
   }
 
   /** The currencies the till accepts, each with the rate frozen for this sale. */
@@ -240,8 +254,8 @@ export class SalesService {
     const s = await this.db.sale.findUnique({ where: { id }, include: { lines: true, voids: true } });
     if (!s || s.branchId !== branchId) throw new AppError("not_found");
     const g = await this.grants();
-    if (g["sales.view"]?.scope === "OWN" && s.employeeId !== actor.employeeId && !g["sell.void"]) throw new AppError("not_found");
-    return this.toDto(s);
+    if (g["sales.view"]?.scope === "OWN" && s.employeeId !== actor.employeeId && !g["sell.void"] && !g["sell.return"]) throw new AppError("not_found");
+    return this.toDto(s, (await this.returnsOf([s.id])).get(s.id));
   }
 
   /** Sales list; a cashier with "own" scope sees only their own. */
@@ -261,7 +275,8 @@ export class SalesService {
       orderBy: { number: "desc" },
       take: 200,
     });
-    return rows.map((s) => this.toDto(s));
+    const returns = await this.returnsOf(rows.map((s) => s.id));
+    return rows.map((s) => this.toDto(s, returns.get(s.id)));
   }
 
   // ───────────── void ─────────────
