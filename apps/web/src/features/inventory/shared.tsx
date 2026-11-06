@@ -1,7 +1,8 @@
 import { useDeferredValue, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Package, ScanLine } from "lucide-react";
-import type { ItemDto, LocationDto, Page, StockItemRef } from "@pos/shared";
+import type { ItemDto, LocationDto, Page, ScanResultDto, StockItemRef } from "@pos/shared";
+import { hasArabic, latinize, normalizeDigits, useScanner } from "@/lib/scanner";
 import { api } from "@/lib/api";
 import { useI18n } from "@/i18n/i18n";
 import { Input } from "@/ui/controls";
@@ -28,9 +29,28 @@ export function itemLabel(i: Pick<StockItemRef, "nameAr" | "nameEn" | "sizeAr" |
  * Find an item by typing part of its name or scanning its barcode (a USB scanner types the code
  * and presses Enter). Uses the item search, so stock keepers don't need till rights to scan.
  */
-export function ItemPicker({ onPick, autoFocus }: { onPick(item: ItemDto): void; autoFocus?: boolean }) {
+/**
+ * Find an item by name or code, or scan it. A scan (from a scanner anywhere on the screen, or a
+ * code typed and Enter) picks the exact pack whose barcode it is, so a carton's barcode adds a carton.
+ */
+export function ItemPicker({ onPick, autoFocus }: { onPick(item: ItemDto, packId?: string): void; autoFocus?: boolean }) {
   const { t, locale } = useI18n();
   const [text, setText] = useState("");
+  const [missing, setMissing] = useState<string | null>(null);
+  const scan = async (raw: string) => {
+    const code = normalizeDigits(raw.trim());
+    if (!code) return false;
+    const get = (c: string) => api.get<ScanResultDto>(`/scan/${encodeURIComponent(c)}`);
+    const r = await get(code).catch(() => (hasArabic(code) ? get(latinize(code)).catch(() => null) : null));
+    if (!r) return false;
+    setMissing(null);
+    setText("");
+    onPick(r.item, r.pack.id);
+    return true;
+  };
+  useScanner((code) => {
+    void scan(code).then((ok) => ok || setMissing(code));
+  });
   const q = useDeferredValue(text.trim());
   const results = useQuery({
     queryKey: ["item-picker", q],
@@ -50,15 +70,19 @@ export function ItemPicker({ onPick, autoFocus }: { onPick(item: ItemDto): void;
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           // Enter after a scan: take the single exact match
-          if (e.key === "Enter" && results.data?.items.length === 1) {
+          if (e.key === "Enter") {
             e.preventDefault();
-            pick(results.data.items[0]!);
+            const typed = text;
+            void scan(typed).then((ok) => {
+              if (!ok && results.data?.items.length === 1) pick(results.data.items[0]!);
+            });
           }
         }}
         placeholder={t.inventory.search}
         className="ps-10"
         aria-label={t.inventory.pickItem}
       />
+      {missing && <p className="mt-1 text-xs text-danger">{t.scanner.unknownCode.replace("{code}", missing)}</p>}
       {q.length >= 2 && results.data && results.data.items.length > 0 && (
         <ul className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-auto rounded-xl border border-line bg-surface shadow-[var(--shadow-pop)]">
           {results.data.items.map((i) => (

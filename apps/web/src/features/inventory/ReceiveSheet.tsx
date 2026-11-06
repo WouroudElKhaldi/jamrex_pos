@@ -48,10 +48,15 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
   /** Suggested pack cost: the item's average unit cost × pack size, rounded to whole cents. */
   const suggestCost = (item: ItemDto, qtyBase: number) => (item.costMilli != null ? money.toInput(Math.round((item.costMilli * qtyBase) / 1000)) : "");
 
-  const add = (item: ItemDto) => {
+  /** A scanned pack (or the item's carton when picked by name); scanning it again adds one more. */
+  const add = (item: ItemDto, packId?: string) => {
     const carton = item.packs.filter((p) => p.active && p.qtyBase > 1).sort((a, b) => b.qtyBase - a.qtyBase)[0];
-    const pack = carton ?? item.packs.find((p) => p.qtyBase === 1)!;
-    setLines((ls) => [...ls, { item, packId: pack.id, qty: "1", cost: suggestCost(item, pack.qtyBase), locationId: back?.id ?? "" }]);
+    const pack = (packId && item.packs.find((p) => p.id === packId)) || carton || item.packs.find((p) => p.qtyBase === 1)!;
+    setLines((ls) => {
+      const i = ls.findIndex((l) => l.packId === pack.id);
+      if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: String((Number(l.qty) || 0) + 1) } : l));
+      return [...ls, { item, packId: pack.id, qty: "1", cost: suggestCost(item, pack.qtyBase), locationId: back?.id ?? "" }];
+    });
   };
   // what the delivery costs: packs × pack cost, as typed (null while a cost is not a number)
   const totalMinor = lines.reduce<number | null>((sum, l) => {

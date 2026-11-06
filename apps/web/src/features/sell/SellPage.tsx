@@ -16,6 +16,8 @@ import { categoriesQuery } from "../products/ProductsPage";
 import { lineFrom, priceOf, pricedCurrencies, useCart } from "./cart";
 import type { PriceListKey } from "@pos/shared";
 import { beep } from "./feedback";
+import { hasArabic, latinize, normalizeDigits, useScanner } from "@/lib/scanner";
+import { CameraScanButton } from "@/ui/CameraScan";
 import { PaymentDialog } from "./PaymentDialog";
 import { ReceiptView } from "./Receipt";
 import { groupUnits, ProductTile } from "./ProductTile";
@@ -102,7 +104,7 @@ export function SellPage() {
   });
 
   const addPack = useCallback(
-    (item: ItemDto, packId: string) => {
+    (item: ItemDto, packId: string, qty?: number) => {
       const pack = item.packs.find((p) => p.id === packId);
       if (!pack) return;
       if (priceOf(pack, cart.priceList) === null) {
@@ -110,7 +112,7 @@ export function SellPage() {
         setNotice(t.sell.noPrice);
         return;
       }
-      cart.add(item, pack, pendingQty ?? 1);
+      cart.add(item, pack, qty ?? pendingQty ?? 1);
       setPendingQty(null);
       setNotice(null);
       beep("ok");
@@ -118,29 +120,51 @@ export function SellPage() {
     [cart, pendingQty, t.sell.noPrice],
   );
 
-  const onScan = async () => {
-    const value = text.trim();
-    setText("");
+  /**
+   * What was typed or scanned: «6*» (or 6x, 6×) sets how many the next item adds; «6*code» adds
+   * six of that code at once. A code typed on the Arabic keyboard is read back as its Latin keys.
+   */
+  const lookUp = async (raw: string) => {
+    const value = normalizeDigits(raw.trim());
     if (!value) return;
-    const qtyMatch = value.match(/^(\d{1,5})\*$/);
-    if (qtyMatch) {
-      setPendingQty(Number(qtyMatch[1]));
+    const m = value.match(/^(\d{1,5})\s*[*xX×]\s*(.*)$/);
+    const qty = m ? Math.max(1, Number(m[1])) : undefined;
+    const code = m ? m[2]!.trim() : value;
+    if (!code) {
+      setPendingQty(qty ?? null);
       return;
     }
+    const tryScan = (c: string) => api.get<ScanResultDto>(`/scan/${encodeURIComponent(c)}`);
     try {
-      const r = await api.get<ScanResultDto>(`/scan/${encodeURIComponent(value)}`);
-      addPack(r.item, r.pack.id);
+      const r = await tryScan(code).catch((e: unknown) => (hasArabic(code) ? tryScan(latinize(code)) : Promise.reject(e)));
+      addPack(r.item, r.pack.id, qty);
     } catch (e) {
       // not a barcode we know: if the search finds exactly one item, take its single
-      const found = await api.get<Page<ItemDto>>(`/items?limit=2&q=${encodeURIComponent(value)}`).catch(() => null);
+      const found = await api.get<Page<ItemDto>>(`/items?limit=2&q=${encodeURIComponent(code)}`).catch(() => null);
       const only = found?.items.length === 1 ? found.items[0]! : null;
       const single = only?.packs.find((p) => p.qtyBase === 1 && p.active);
-      if (only && single) return addPack(only, single.id);
+      if (only && single) return addPack(only, single.id, qty);
       beep("error");
-      setNotice(e instanceof ApiFailure && e.status === 404 ? f(t.sell.notFound, { code: value }) : err.message(e));
+      setNotice(e instanceof ApiFailure && e.status === 404 ? f(t.sell.notFound, { code }) : err.message(e));
     }
   };
+  const onScan = async () => {
+    const value = text;
+    setText("");
+    await lookUp(value);
+  };
+  // a scanner works wherever the cursor is (the customer's name, a quantity): the code never
+  // lands in that box. A «6*» already typed in the scan box still counts for this scan.
+  const textRef = useRef(text);
+  textRef.current = text;
+  useScanner((code) => {
+    const typed = normalizeDigits(textRef.current.trim());
+    setText("");
+    void lookUp(/^\d{1,5}\s*[*xX×]$/.test(typed) ? `${typed}${code}` : code);
+  }, !sheetOpen);
 
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
   // the key handler is registered once; it reads the latest onScan through this ref
   const onScanRef = useRef(onScan);
   onScanRef.current = onScan;
@@ -169,6 +193,8 @@ export function SellPage() {
       // A USB scanner "types" its code. If focus was lost (a button that vanished, a click on
       // empty space), catch the keystrokes and put them in the scan box so no scan is ever lost.
       const target = e.target as HTMLElement;
+      // a pop-up of its own (the number pad) handles its own keys
+      if (target.closest("[role=dialog]")) return;
       const typing = target.closest("input,textarea,select");
       if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === "Enter")) {
         // focusing during keydown lets the browser type this very character into the scan box,
@@ -190,6 +216,18 @@ export function SellPage() {
         setText("");
         setPendingQty(null);
         setNotice(null);
+      } else if ((e.key === "+" || e.key === "-") && target === scanRef.current && !scanRef.current?.value) {
+        // with nothing typed: + adds one more of the last item, − takes one off
+        e.preventDefault();
+        const last = cartRef.current.lines.at(-1);
+        if (last) cartRef.current.setQty(last.packId, last.qty + (e.key === "+" ? 1 : -1));
+      } else if (e.key === "F2") {
+        // F2: type a new quantity for the last item
+        e.preventDefault();
+        const inputs = document.querySelectorAll<HTMLInputElement>("[data-line-qty]");
+        const el = inputs[inputs.length - 1];
+        el?.focus();
+        el?.select();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -314,6 +352,21 @@ export function SellPage() {
                   <span className="absolute end-2 top-1/2 -translate-y-1/2 rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-brand-ink">{f(t.sell.qtyPending, { n: pendingQty })}</span>
                 )}
               </div>
+              <div className="-mt-1 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]" role="group" aria-label={t.sell.quickQty}>
+                <span className="shrink-0 text-xs font-medium text-ink-3">{t.sell.quickQty}</span>
+                {QUICK_QTY.map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => setPendingQty(pendingQty === n ? null : n)}
+                    aria-pressed={pendingQty === n}
+                    className={cn("h-8 min-w-10 shrink-0 rounded-lg border px-2 text-sm font-bold tabular-nums transition", pendingQty === n ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface text-ink-2 hover:border-brand hover:text-ink")}
+                  >
+                    ×{n}
+                  </button>
+                ))}
+                <QtyPadButton value={pendingQty} onPick={setPendingQty} />
+                <CameraScanButton onCode={(c) => void lookUp(c)} className="ms-auto" />
+              </div>
               {notice && (
                 <div className="flex items-center gap-2 rounded-xl bg-danger-soft px-4 py-2.5 text-sm font-medium text-danger animate-in">
                   <AlertTriangle className="size-4" />
@@ -433,8 +486,11 @@ export function SellPage() {
                         <Minus className="size-4" />
                       </button>
                       <input
+                        data-line-qty
                         value={l.qty}
-                        onChange={(e) => cart.setQty(l.packId, Number(e.target.value.replace(/\D/g, "")) || 0)}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onKeyDown={(e) => e.key === "Enter" && scanRef.current?.focus()}
+                        onChange={(e) => cart.setQty(l.packId, Number(normalizeDigits(e.target.value).replace(/\D/g, "")) || 0)}
                         inputMode="numeric"
                         aria-label={t.sell.qty}
                         className="h-8 w-10 border-x border-line bg-transparent text-center text-sm font-semibold tabular-nums text-ink focus:outline-none"
@@ -527,7 +583,7 @@ export function SellPage() {
           }}
         />
       )}
-      {receipt && <ReceiptView sale={receipt} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptView sale={receipt} auto onClose={() => setReceipt(null)} />}
       {quoting && (
         <QuoteSheet
           cart={cart}
@@ -687,5 +743,53 @@ function QuoteSheet({ cart, onClose, onSaved }: { cart: ReturnType<typeof useCar
         {save.isError && <Alert>{err.message(save.error)}</Alert>}
       </div>
     </Sheet>
+  );
+}
+
+const QUICK_QTY = [2, 3, 5, 6, 10, 12, 24];
+
+/** A number pad for any quantity: the next item scanned or tapped is added that many times. */
+function QtyPadButton({ value, onPick }: { value: number | null; onPick(n: number | null): void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const custom = value !== null && !QUICK_QTY.includes(value);
+  const press = (k: string) => setTyped((v) => (k === "⌫" ? v.slice(0, -1) : (v + k).replace(/^0+/, "").slice(0, 5)));
+  const done = () => {
+    const n = Number(typed);
+    onPick(n > 0 ? n : null);
+    setOpen(false);
+    setTyped("");
+  };
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className={cn("h-8 shrink-0 rounded-lg border px-2.5 text-sm font-semibold transition", custom ? "border-brand bg-brand text-brand-ink" : "border-dashed border-line text-ink-2 hover:border-brand hover:text-ink")}>
+        {custom ? `×${value}` : t.sell.otherQty}
+      </button>
+      {open && (
+        <Sheet open onClose={() => setOpen(false)} title={t.sell.qtyPadTitle}>
+          <div
+            className="mx-auto flex max-w-xs flex-col gap-3 outline-none"
+            tabIndex={-1}
+            ref={(el) => el?.focus()}
+            onKeyDown={(e) => {
+              const k = normalizeDigits(e.key);
+              if (/^[0-9]$/.test(k)) press(k);
+              else if (e.key === "Backspace") press("⌫");
+              else if (e.key === "Enter") done();
+            }}
+          >
+            <p className="rounded-xl border border-line bg-surface-2 py-3 text-center text-4xl font-bold tabular-nums text-ink" dir="ltr">{typed || "0"}</p>
+            <p className="text-center text-sm text-ink-3">{t.sell.qtyPadHint}</p>
+            <div className="grid grid-cols-3 gap-2" dir="ltr">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0"].map((k) => (
+                <button key={k} onClick={() => press(k)} className="h-14 rounded-xl border border-line bg-surface text-xl font-semibold text-ink transition hover:bg-surface-2 active:scale-95">{k}</button>
+              ))}
+              <button onClick={done} className="h-14 rounded-xl bg-brand text-lg font-bold text-brand-ink transition active:scale-95">OK</button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }
