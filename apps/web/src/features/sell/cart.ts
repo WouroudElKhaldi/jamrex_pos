@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
-import { asBase, listPrice, priceCart, type PriceRulesDto, type CurrencyDto, type ItemDto, type PackDto, type PriceListKey, type PricedCart, type PricedCurrency } from "@pos/shared";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { asBase, bestDiscount, listPrice, priceCart, type DiscountRule, type RunningDiscountsDto, type PriceRulesDto, type CurrencyDto, type ItemDto, type PackDto, type PriceListKey, type PricedCart, type PricedCurrency } from "@pos/shared";
 
 /** Every list's discount and own prices, loaded at the till (`usePriceRules`). */
 const rules = new Map<string, PriceRulesDto>();
@@ -19,6 +21,7 @@ export const priceOf = (pack: Pick<PackDto, "id" | "price" | "wholesalePrice">, 
 export interface CartLine {
   packId: string;
   itemId: string;
+  categoryId: string | null;
   nameAr: string;
   nameEn: string;
   packAr: string;
@@ -29,6 +32,7 @@ export interface CartLine {
   retailPrice: number;
   wholesalePrice: number | null;
   qty: number;
+  /** the cashier's own line discount; an automatic one may be bigger (see `Cart.autoOf`) */
   discountBp: number;
 }
 
@@ -52,12 +56,15 @@ export interface Cart {
   replace(lines: CartLine[], discountBp: number, customerName?: string, priceList?: PriceListKey, quoteId?: string | null): void;
   /** the quotation this cart was opened from; the sale marks it accepted */
   quoteId: string | null;
+  /** the automatic discount on a line, when it beats the cashier's own */
+  autoOf(line: CartLine): DiscountRule | null;
 }
 
 export function lineFrom(item: ItemDto, pack: PackDto, qty: number, list: PriceListKey = "retail"): CartLine {
   return {
     packId: pack.id,
     itemId: item.id,
+    categoryId: item.categoryId,
     nameAr: [item.nameAr, item.sizeAr, item.variantAr].filter(Boolean).join(" · "),
     nameEn: [item.nameEn, item.sizeEn, item.variantEn].filter(Boolean).join(" · "),
     packAr: pack.qtyBase > 1 ? pack.nameAr : "",
@@ -82,7 +89,18 @@ export function useCart(): Cart {
     setList(list);
     setLines((ls) => ls.map((l) => ({ ...l, unitPrice: priceOf({ id: l.packId, price: l.retailPrice, wholesalePrice: l.wholesalePrice }, list) ?? l.retailPrice })));
   }, []);
-  const priced = useMemo(() => priceCart(lines, discountBp), [lines, discountBp]);
+  // automatic discounts, applied the same way the server will
+  const running = useQuery({ queryKey: ["discounts", "running"], queryFn: () => api.get<RunningDiscountsDto>("/discounts/running"), staleTime: 300_000 });
+  const autoOf = useCallback(
+    (l: CartLine): DiscountRule | null => {
+      const d = running.data;
+      if (!d?.rules.length) return null;
+      const best = bestDiscount({ itemId: l.itemId, categoryIds: l.categoryId ? [l.categoryId, d.parents[l.categoryId] ?? null] : [], qty: l.qty, qtyBase: l.qtyBase }, d.rules, priceList);
+      return best && best.discountBp >= l.discountBp ? best : null;
+    },
+    [running.data, priceList],
+  );
+  const priced = useMemo(() => priceCart(lines.map((l) => ({ ...l, discountBp: Math.max(l.discountBp, autoOf(l)?.discountBp ?? 0) })), discountBp), [lines, discountBp, autoOf]);
 
   const add = useCallback((item: ItemDto, pack: PackDto, qty = 1) => {
     setLines((ls) => {
@@ -112,7 +130,7 @@ export function useCart(): Cart {
     setCustomerName(name);
   }, []);
 
-  return { lines, discountBp, customerName, setCustomerName, priceList, setPriceList, priced, add, setQty, setLineDiscount, setDiscount: setDiscountBp, remove, clear, replace, quoteId };
+  return { lines, discountBp, customerName, setCustomerName, priceList, setPriceList, priced, add, setQty, setLineDiscount, setDiscount: setDiscountBp, remove, clear, replace, quoteId, autoOf };
 }
 
 /** Accepted currencies with today's rates, in the shape the shared money code expects. */

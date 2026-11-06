@@ -505,7 +505,11 @@ export function SellPage() {
                     <p className="min-w-0 flex-1 truncate text-xs text-ink-3">
                       {l.qtyBase > 1 && `${locale === "ar" ? l.packAr : l.packEn} (${l.qtyBase}) · `}
                       {money.format(l.unitPrice)}
-                      {l.discountBp > 0 && <span className="font-medium text-ok"> · −{l.discountBp / 100}%</span>}
+                      {(() => {
+                        const a = cart.autoOf(l);
+                        const bp = a ? a.discountBp : l.discountBp;
+                        return bp > 0 && <span className="font-medium text-ok" title={a ? pick(a) : undefined}> · −{bp / 100}%{a && ` ${pick(a)}`}</span>;
+                      })()}
                     </p>
                     {can("sell.discount") && (
                       <button onClick={() => setDiscountFor(l.packId)} className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label={t.sell.lineDiscount} title={t.sell.lineDiscount}>
