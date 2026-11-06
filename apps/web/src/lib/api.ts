@@ -22,7 +22,8 @@ type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { "X-Requested-With": "pos", Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const raw = body instanceof Blob;
+  if (body !== undefined) headers["Content-Type"] = raw ? body.type : "application/json";
   if (branchId) headers["X-Branch-Id"] = branchId;
 
   let res: Response;
@@ -30,7 +31,7 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     res = await fetch(`/api${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
       credentials: "same-origin",
       cache: "no-store",
     });
@@ -52,4 +53,6 @@ export const api = {
   post: <T = void>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
   put: <T = void>(path: string, body: unknown) => request<T>("PUT", path, body),
   del: <T = void>(path: string) => request<T>("DELETE", path),
+  /** send a file's bytes as-is (its type becomes the Content-Type) */
+  upload: <T>(path: string, file: Blob) => request<T>("POST", path, file),
 };
