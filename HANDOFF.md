@@ -1,7 +1,7 @@
 # Handoff: where the POS stands and what's next
 
 Read this first if you are picking the work up in a new session. Kept up to date at the end of every working session.
-Last updated: 2026-11-06 (van tracking), branch `phase-1/retail-till`.
+Last updated: 2026-11-06 (wholesale prices), branch `phase-1/retail-till`.
 
 ## What this is
 
@@ -78,7 +78,15 @@ Phase 1 so far:
   now opens sealed cartons inside the sale (REPACK pair, refType "sale", so a void puts them back). Checked: 700 ml dish liquid ×4
   scents got a 24-piece carton at $45; received 2 cartons (receipt #3), sold 1 single (sale #8) → 24 sealed + 23 loose.
   Test receipt #3 was entered at $360/carton by mistake; corrected with a manual cost change to $1.50/unit (dev DB only).
-  Not built: a separate wholesale price for supermarkets/distributors (price lists are Phase 2; `PriceList` table exists).
+- Wholesale prices (2026-11-06): price list `wholesale` (migration `20261106170000_wholesale_price_list`). Every pack can have a
+  wholesale price next to its retail one (item editor, and the add-carton sheet for many items at once; items.price). A pack with
+  no wholesale price sells at its retail price on wholesale. Till: a "مفرّق | جملة" switch above the customer name, only for
+  `sell.wholesale_price` (moved to phase 1; grant it to the distributor's role); it stays set between sales, shows an amber
+  "selling at wholesale" line, re-prices the cart, and is kept with held carts. The server re-prices from the list and refuses
+  wholesale without the permission. Sale.priceListId is saved; the receipt prints "بيع جملة"; sales list has a badge and an
+  export column. Checked: 700 ml dish liquid carton retail $45 / wholesale $40, sale #9 at $40 from sealed stock.
+  Not built: the price lists page (`/price-lists`, still "soon"), the list's "retail minus X%" rule (`PriceList.discountBp`
+  is ignored), per-customer lists. Not tried as a cashier without the permission (the switch should not show).
 
 - Live van tracking (2026-11-06): vans (`/vans`, vans.manage: add, rename, deactivate; trip history with "show path"),
   the distributor's page `/trip` (vans.track_self; opened on the phone), the owner's live map `/vans/map` (vans.view_map) and
@@ -104,9 +112,7 @@ Phase 1 so far:
 ## Git
 
 History was rewritten on 2026-11-06 at the owner's request: only `wouroudelkhaldi`, no co-author lines, small commits.
-Everything up to the carton work is committed; the working tree is clean.
-Van tracking is committed (5 commits after 066563b). The wholesale price list work by another session is still uncommitted
-in the tree (catalogue, sales, till files, migration `20261106170000_wholesale_price_list`); leave those files to it.
+Everything is committed (cartons, van tracking, wholesale prices); the working tree is clean.
 The owner's global `commit-msg` hook rejects any AI attribution in commit messages (and now runs correctly). Never bypass it.
 
 ## Next, in order
@@ -115,7 +121,7 @@ The owner's global `commit-msg` hook rejects any AI attribution in commit messag
    that the screen stays on; ask the owner whether the storage rule (25 m / 60 s) and trips-only tracking suit them.
 2. Test-print a label and scan it with a real scanner.
 3. Add cartons to the imported items (tick + "زيد كرتونة"), then receive opening stock and enter costs (all at 0 stock, no cost).
-   If distributors need a cheaper carton price than the shop, build the wholesale price list next (Phase 2 item, owner's call).
+   Enter wholesale carton prices for what distributors sell; grant `sell.wholesale_price` to the distributor's role.
 4. Margin by month report `/reports/margin` (still "soon" in the menu); can reuse `/reports/items` per month.
 5. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
 6. Phase 2: customers, suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
@@ -135,6 +141,6 @@ When a "soon" page gets built, remove its `soon` flag in `src/app/nav.tsx` and a
 - `npm run build -w @pos/shared` needs Node on PATH in Git Bash (`export PATH="/c/Program Files/nodejs:$PATH"`), or it silently
   does nothing and the API answers 500 for new schemas. Restart the API after rebuilding shared; watch mode doesn't see it.
 - `nest start --watch` does not restart while any file has a TypeScript error: it keeps serving the old build (new routes 404).
-- Dev DB: migration `20261106190000_vans` was applied on its own (`prisma db execute` + `migrate resolve --applied`) because
-  the wholesale one (`20261106170000`) was still being written; `npm run db:deploy` will apply that one when it is ready.
+- Dev DB: migration `20261106190000_vans` was applied on its own (`prisma db execute` + `migrate resolve --applied`) before
+  `20261106170000_wholesale_price_list`; both are applied now. A fresh install applies them in order.
 - Never use window.alert / confirm / prompt in the web app (owner's rule): confirm inline or in a sheet.
