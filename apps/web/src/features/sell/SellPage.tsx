@@ -347,7 +347,7 @@ export function SellPage() {
                     {t.sell.subtotal} {money.format(cart.priced.subtotal)}
                   </span>
                   <span className="text-ok">
-                    {t.sell.discount} −{money.format(cart.priced.discount)}
+                    {t.sell.discount} {money.format(-cart.priced.discount)}
                   </span>
                 </div>
               )}

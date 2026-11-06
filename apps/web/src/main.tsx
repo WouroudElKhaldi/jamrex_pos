@@ -24,6 +24,8 @@ import { InventoryPage } from "./features/inventory/InventoryPage";
 import { CashPage } from "./features/cash/CashPage";
 import { PaymentsPage } from "./features/payments/PaymentsPage";
 import { SellPage } from "./features/sell/SellPage";
+import { SalesPage } from "./features/sales/SalesPage";
+import { DayReportPage } from "./features/reports/DayReportPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -68,6 +70,8 @@ const router = createBrowserRouter([
               { path: "/inventory", element: <RequirePermission anyOf={["stock.view"]}><InventoryPage /></RequirePermission> },
               { path: "/cash", element: <RequirePermission anyOf={["drawer.open", "cash.expense", "cash.safe", "reports.cash"]}><CashPage /></RequirePermission> },
               { path: "/payments", element: <RequirePermission anyOf={["cash.expense", "reports.cash"]}><PaymentsPage /></RequirePermission> },
+              { path: "/sales", element: <RequirePermission anyOf={["sales.view"]}><SalesPage /></RequirePermission> },
+              { path: "/reports/day", element: <RequirePermission anyOf={["reports.sales"]}><DayReportPage /></RequirePermission> },
               { path: "/account", element: <AccountPage /> },
               { path: "*", element: <DashboardPage /> },
             ],

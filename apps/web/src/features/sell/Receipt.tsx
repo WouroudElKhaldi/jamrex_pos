@@ -12,7 +12,8 @@ import { Sheet } from "@/ui/layout";
  * now (the fallback in the design); the local printer helper will print the same content.
  * Arabic lines come first; English follows on 80 mm.
  */
-export function ReceiptView({ sale, onClose }: { sale: SaleDto; onClose(): void }) {
+/** `copy` marks a reprint so it can never pass as a second original; `gift` leaves out every price. */
+export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sale: SaleDto; onClose(): void; copy?: boolean; gift?: boolean }) {
   const { t, f, dateTime } = useI18n();
   const { me } = useSession();
   const money = useMoney();
@@ -54,6 +55,7 @@ export function ReceiptView({ sale, onClose }: { sale: SaleDto; onClose(): void 
             </p>
           )}
         </div>
+        {(copy || gift) && <p className="mt-2 text-center text-sm font-bold">*** {gift ? t.sales.giftReceipt : t.sales.copy} ***</p>}
         <div className="my-2 border-t border-dashed border-black" />
         <div className="flex justify-between text-xs">
           <span>
@@ -71,20 +73,25 @@ export function ReceiptView({ sale, onClose }: { sale: SaleDto; onClose(): void 
             <p className="text-[11px] text-neutral-600" dir="ltr">
               {l.nameEn}
             </p>
-            <div className="flex justify-between tabular-nums">
-              <span dir="ltr">
-                {l.qty} × {money.format(l.unitPrice)}
-                {l.discountBp > 0 && ` −${l.discountBp / 100}%`}
-              </span>
-              <span>{money.format(l.lineTotal)}</span>
-            </div>
+            {gift ? (
+              <p className="tabular-nums" dir="ltr">× {l.qty}</p>
+            ) : (
+              <div className="flex justify-between tabular-nums">
+                <span dir="ltr">
+                  {l.qty} × {money.format(l.unitPrice)}
+                  {l.discountBp > 0 && ` −${l.discountBp / 100}%`}
+                </span>
+                <span>{money.format(l.lineTotal)}</span>
+              </div>
+            )}
           </div>
         ))}
         <div className="my-2 border-t border-dashed border-black" />
+        {!gift && (<>
         {sale.discount > 0 && (
           <>
             <Row k={t.sell.subtotal} v={money.format(sale.subtotal)} />
-            <Row k={t.sell.discount} v={`−${money.format(sale.discount)}`} />
+            <Row k={t.sell.discount} v={money.format(-sale.discount)} />
           </>
         )}
         <div className="flex justify-between text-base font-bold tabular-nums">
@@ -101,6 +108,7 @@ export function ReceiptView({ sale, onClose }: { sale: SaleDto; onClose(): void 
         {Object.entries(sale.change).map(([code, n]) => (
           <Row key={`c-${code}`} k={t.sell.gaveBack} v={money.format(n, code)} />
         ))}
+        </>)}
         {sale.voided && <p className="mt-2 text-center text-base font-bold">*** {t.sell.voided} ***</p>}
         <div className="my-2 border-t border-dashed border-black" />
         <p className="text-center text-xs">{t.sell.thanks}</p>
