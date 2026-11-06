@@ -220,6 +220,7 @@ export const ar = {
     reference: "رقم المرجع: {id}",
   },
   fieldErrors: {
+    supplier_inactive: "المورّد موقّف",
     sale_voided: "البيعة ملغاية",
     quote_not_open: "العرض مش مفتوح",
     unknown_supplier: "المورّد مش موجود",
@@ -1167,6 +1168,18 @@ export const ar = {
     phone: "التلفون",
     taxNumber: "الرقم الضريبي",
     voidedHint: "البيعة يلي عليها هالفاتورة انلغت.",
+  },
+  purchases: {
+    title: "المشتريات",
+    subtitle: "بضاعة اشتريتها من الموردين. كل فاتورة بتنزاد على يلي إلن علينا",
+    add: "شراء بضاعة",
+    none: "ما في مشتريات",
+    supplier: "المورّد",
+    invoiceNo: "رقم فاتورة المورّد",
+    pickSupplier: "اختار المورّد",
+    noSupplier: "بلا مورّد (الإدارة أو غيرها)",
+    onAccount: "عالحساب",
+    onAccountHint: "المجموع بينزاد على حساب المورّد. الدفع من صفحة المورّد.",
   },
   suppliers: {
     title: "الموردين",

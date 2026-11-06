@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import type { GoodsReceiptDto, ItemDto, LocationDto } from "@pos/shared";
 import { api } from "@/lib/api";
@@ -11,6 +11,7 @@ import { Button, Field, Input, Select } from "@/ui/controls";
 import { Alert, Sheet } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
 import { ItemPicker, itemLabel } from "./shared";
+import { activeSuppliersQuery } from "../suppliers/PurchasesPage";
 
 interface Line {
   item: ItemDto;
@@ -24,7 +25,11 @@ interface Line {
  * Goods received from head office or a supplier. Each line: which pack (e.g. carton), how many,
  * what one pack cost, and where it goes. Cartons arrive sealed; singles arrive loose.
  */
-export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[]; onClose(): void }) {
+/**
+ * `purchase`: bought from a supplier on file, who must be picked; the total is added to what we owe them.
+ * Otherwise the supplier is optional (head office deliveries have none).
+ */
+export function ReceiveSheet({ locations, onClose, purchase = false, supplierId: presetSupplier }: { locations: LocationDto[]; onClose(): void; purchase?: boolean; supplierId?: string }) {
   const { t, f, locale, pick } = useI18n();
   const { can } = useSession();
   const err = useErrorText();
@@ -32,6 +37,9 @@ export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[];
   const qc = useQueryClient();
   const money = useMoney();
   const back = locations.find((l) => l.kind === "BACKROOM") ?? locations[0];
+  const canSeeSuppliers = can("suppliers.manage") || can("supplier.pay") || purchase;
+  const suppliers = useQuery({ ...activeSuppliersQuery, enabled: canSeeSuppliers });
+  const [supplierId, setSupplierId] = useState(presetSupplier ?? "");
   const [source, setSource] = useState("");
   const [reference, setReference] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
@@ -45,6 +53,13 @@ export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[];
     const pack = carton ?? item.packs.find((p) => p.qtyBase === 1)!;
     setLines((ls) => [...ls, { item, packId: pack.id, qty: "1", cost: suggestCost(item, pack.qtyBase), locationId: back?.id ?? "" }]);
   };
+  // what the delivery costs: packs × pack cost, as typed (null while a cost is not a number)
+  const totalMinor = lines.reduce<number | null>((sum, l) => {
+    if (sum === null) return null;
+    const c = l.cost.trim() === "" ? 0 : money.parseMilli(l.cost);
+    const q = Number(l.qty) || 0;
+    return c === null ? null : sum + Math.round((q * c) / 1000);
+  }, 0);
   const set = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const setPack = (i: number, packId: string) =>
     setLines((ls) =>
@@ -60,6 +75,8 @@ export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[];
     onSuccess: async (r) => {
       await qc.invalidateQueries({ queryKey: ["stock"] });
       await qc.invalidateQueries({ queryKey: ["items"] });
+      await qc.invalidateQueries({ queryKey: ["purchases"] });
+      await qc.invalidateQueries({ queryKey: ["suppliers"] });
       toast("ok", f(t.inventory.receiptSaved, { n: r.number }));
       onClose();
     },
@@ -67,6 +84,7 @@ export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[];
 
   const submit = () => {
     if (lines.length === 0) return setLocalError(t.inventory.noLines);
+    if (purchase && !supplierId) return setLocalError(t.purchases.pickSupplier);
     const out = [];
     for (const l of lines) {
       const pack = l.item.packs.find((p) => p.id === l.packId)!;
@@ -76,7 +94,7 @@ export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[];
       out.push({ packId: pack.id, qtyPacks, packCostMilli, locationId: l.locationId, form: pack.qtyBase > 1 ? "SEALED" : "LOOSE" });
     }
     setLocalError(null);
-    save.mutate({ source, reference, note: "", lines: out });
+    save.mutate({ ...(supplierId ? { supplierId } : { source }), reference, note: "", lines: out });
   };
 
   return (
@@ -84,12 +102,13 @@ export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[];
       open
       wide
       onClose={onClose}
-      title={t.inventory.receiveTitle}
+      title={purchase ? t.purchases.add : t.inventory.receiveTitle}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
             {t.app.cancel}
           </Button>
+          {totalMinor !== null && totalMinor > 0 && <span className="me-auto text-sm text-ink-2">{t.inventory.total}: <strong className="tabular-nums text-ink">{money.format(totalMinor)}</strong></span>}
           <Button onClick={submit} loading={save.isPending}>
             {t.app.save}
           </Button>
@@ -99,10 +118,24 @@ export function ReceiveSheet({ locations, onClose }: { locations: LocationDto[];
       <div className="flex flex-col gap-5">
         {(save.isError || localError) && <Alert>{localError ?? err.message(save.error)}</Alert>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t.inventory.source} hint={t.inventory.sourceHint}>
-            {(p) => <Input {...p} value={source} onChange={(e) => setSource(e.target.value)} />}
-          </Field>
-          <Field label={`${t.inventory.reference} (${t.app.optional})`}>
+          {canSeeSuppliers && (
+            <Field label={purchase ? t.purchases.supplier : `${t.purchases.supplier} (${t.app.optional})`} hint={supplierId ? t.purchases.onAccountHint : undefined}>
+              {(p) => (
+                <Select {...p} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+                  <option value="">{purchase ? t.purchases.pickSupplier : t.purchases.noSupplier}</option>
+                  {suppliers.data?.items.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {!supplierId && !purchase && (
+            <Field label={t.inventory.source} hint={t.inventory.sourceHint}>
+              {(p) => <Input {...p} value={source} onChange={(e) => setSource(e.target.value)} />}
+            </Field>
+          )}
+          <Field label={`${supplierId || purchase ? t.purchases.invoiceNo : t.inventory.reference} (${t.app.optional})`}>
             {(p) => <Input {...p} value={reference} onChange={(e) => setReference(e.target.value)} dir="ltr" />}
           </Field>
         </div>

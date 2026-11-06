@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Banknote, Pencil, Phone } from "lucide-react";
+import { ArrowRight, Banknote, Pencil, Phone, ShoppingBag } from "lucide-react";
 import type { CashPlaceDto, ShiftDto, SupplierDto, SupplierStatementLineDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -15,6 +15,8 @@ import { Alert, Card, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { PaymentSheet } from "../payments/PaymentSheet";
 import { SupplierEditor } from "./SuppliersPage";
+import { ReceiveSheet } from "../inventory/ReceiveSheet";
+import { useLocations } from "../inventory/ReceiptDetail";
 
 /** One supplier: what we owe them and every movement on their account. */
 export function SupplierPage() {
@@ -36,7 +38,8 @@ export function SupplierPage() {
     [t],
   );
   const { list } = useClientList<SupplierStatementLineDto>({ rows: statement.data, filters, loading: statement.isPending });
-  const [sheet, setSheet] = useState<"edit" | "pay" | "opening" | "adjust" | null>(null);
+  const [sheet, setSheet] = useState<"edit" | "pay" | "opening" | "adjust" | "buy" | null>(null);
+  const locations = useLocations();
   const s = detail.data;
   if (detail.isPending || !s) return <Spinner />;
   const empty = statement.data?.length === 0;
@@ -64,6 +67,7 @@ export function SupplierPage() {
           <p className={cn("text-3xl font-bold tabular-nums", s.balance > 0 ? "text-danger" : "text-ink")}>{money.format(Math.abs(s.balance))}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             {can("supplier.pay") && <Button icon={<Banknote className="size-4" />} onClick={() => setSheet("pay")} disabled={!places.data || !money.ready}>{t.suppliers.pay}</Button>}
+            {can("stock.receive") && s.active && <Button variant="secondary" icon={<ShoppingBag className="size-4" />} onClick={() => setSheet("buy")}>{t.purchases.add}</Button>}
             {s.phone && <a href={`tel:${s.phone}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-sm font-medium text-ink hover:bg-surface-2"><Phone className="size-4" />{t.customers.call}</a>}
             {can("supplier.pay") && empty && <Button variant="secondary" onClick={() => setSheet("opening")}>{t.suppliers.opening}</Button>}
             {can("supplier.pay") && <Button variant="secondary" onClick={() => setSheet("adjust")}>{t.suppliers.adjust}</Button>}
@@ -97,6 +101,7 @@ export function SupplierPage() {
           <div className="px-5 pb-4"><Pager list={list} /></div>
         </Card>
       </div>
+      {sheet === "buy" && <ReceiveSheet locations={locations} purchase supplierId={s.id} onClose={() => setSheet(null)} />}
       {sheet === "edit" && <SupplierEditor draft={s} onClose={() => setSheet(null)} />}
       {sheet === "pay" && places.data && <PaymentSheet shift={shift.data ?? null} places={places.data} supplier={s} onClose={() => setSheet(null)} />}
       {(sheet === "opening" || sheet === "adjust") && <BalanceSheet supplier={s} mode={sheet} onClose={() => setSheet(null)} />}

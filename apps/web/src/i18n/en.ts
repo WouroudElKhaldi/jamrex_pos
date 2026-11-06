@@ -218,6 +218,7 @@ export const en: Dict = {
     reference: "Reference: {id}",
   },
   fieldErrors: {
+    supplier_inactive: "This supplier is inactive",
     sale_voided: "The sale was voided",
     quote_not_open: "This quotation is no longer open",
     unknown_supplier: "Unknown supplier",
@@ -1165,6 +1166,18 @@ export const en: Dict = {
     phone: "Phone",
     taxNumber: "Tax number",
     voidedHint: "The sale this invoice is for has been voided.",
+  },
+  purchases: {
+    title: "Purchases",
+    subtitle: "Goods bought from suppliers. Each delivery adds to what we owe them",
+    add: "Buy goods",
+    none: "No purchases",
+    supplier: "Supplier",
+    invoiceNo: "Supplier's invoice no.",
+    pickSupplier: "Pick the supplier",
+    noSupplier: "No supplier (head office or other)",
+    onAccount: "On account",
+    onAccountHint: "The total is added to the supplier's account. Pay it from the supplier's page.",
   },
   suppliers: {
     title: "Suppliers",

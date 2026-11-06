@@ -13,25 +13,12 @@ import { DataTable, FilterBar, useClientList, useServerList, type Column, type F
 import { CountSheet } from "./CountSheet";
 import { ItemStockSheet } from "./ItemStockSheet";
 import { ReceiveSheet } from "./ReceiveSheet";
+import { ReceiptSheet, useLocName, useLocations } from "./ReceiptDetail";
 import { ItemPicker, itemLabel, locationsQuery } from "./shared";
 import { fetchAllPages, useMajor, stamp } from "@/ui/export";
 
 /** milli-minor cost × units → minor units, rounded half away from zero */
 const costOf = (qty: number, unitCostMilli: number | null) => (unitCostMilli === null ? null : Math.round((qty * unitCostMilli) / 1000));
-
-function useLocations() {
-  const { me } = useSession();
-  const q = useQuery(locationsQuery(me.branchId));
-  return useMemo(() => q.data?.filter((l) => l.active) ?? [], [q.data]);
-}
-
-function useLocName(locations: LocationDto[]) {
-  const { pick } = useI18n();
-  return (id: string) => {
-    const l = locations.find((x) => x.id === id);
-    return l ? pick(l) : "—";
-  };
-}
 
 function Chips<T extends string>({ value, options, onChange }: { value: T | null; options: { key: T | null; label: string }[]; onChange(v: T | null): void }) {
   return (
@@ -103,7 +90,6 @@ export function ReceiptsPage() {
   const locName = useLocName(locations);
   const [open, setOpen] = useState<GoodsReceiptDto | null>(null);
   const [receiving, setReceiving] = useState(false);
-  const total = (r: GoodsReceiptDto) => r.lines.reduce((s, l) => s + (costOf(l.qtyBase, l.unitCostMilli) ?? 0), 0);
   const filters = useMemo<Filter<GoodsReceiptDto>[]>(
     () => [
       { key: "item", label: t.stockPages.item, kind: "text" },
@@ -123,7 +109,7 @@ export function ReceiptsPage() {
     { key: "lines", header: t.exporting.pack, cell: (r) => f(t.stockPages.lines, { n: number(r.lines.length) }) },
     { key: "reference", header: t.inventory.reference, cell: (r) => <span dir="ltr">{r.reference || "—"}</span> },
     { key: "by", header: t.stockPages.by, cell: (r) => r.actorName },
-    { key: "cost", header: t.stockPages.cost, align: "end", cell: (r) => <span className="font-semibold tabular-nums text-ink">{money.format(total(r))}</span> },
+    { key: "cost", header: t.stockPages.cost, align: "end", cell: (r) => <span className="font-semibold tabular-nums text-ink">{money.format(r.total)}</span> },
   ];
 
   const exMajor = useMajor();
@@ -131,7 +117,7 @@ export function ReceiptsPage() {
   const exportRows = async () => [
     [t.exporting.number, t.stockPages.date, t.inventory.source, t.inventory.reference, t.stockPages.item, t.inventory.qtyPacks, t.inventory.qtyUnits, t.inventory.location, t.stockPages.cost, t.stockPages.by, t.stockPages.note],
     ...(await fetchAllPages<GoodsReceiptDto>(`/stock/receipts?${query()}`)).flatMap((r) =>
-      r.lines.map((l) => [r.number, stamp(r.at), r.source, r.reference, locale === "ar" ? l.nameAr : l.nameEn, l.qtyPacks, l.qtyBase, locName(l.locationId), exMajor(costOf(l.qtyBase, l.unitCostMilli)), r.actorName, r.note]),
+      r.lines.map((l) => [r.number, stamp(r.at), r.source, r.reference, locale === "ar" ? l.nameAr : l.nameEn, l.qtyPacks, l.qtyPacks * l.qtyBase, locName(l.locationId), exMajor(costOf(l.qtyPacks * l.qtyBase, l.unitCostMilli)), r.actorName, r.note]),
     ),
   ];
 
@@ -145,45 +131,7 @@ export function ReceiptsPage() {
       <FilterBar list={list} />
       <DataTable list={list} columns={columns} rowKey={(r) => r.id} onRow={(r) => setOpen(r)} emptyIcon={<PackagePlus className="size-6" />} empty={t.stockPages.noReceipts} />
 
-      {open && (
-        <Sheet open onClose={() => setOpen(null)} title={f(t.stockPages.receiptNo, { n: number(open.number) })} wide>
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-2">
-              <span>{dateTime(open.at)}</span>
-              {open.source && <span>{open.source}</span>}
-              {open.reference && <span dir="ltr">{open.reference}</span>}
-              <span>{open.actorName}</span>
-            </div>
-            {open.note && <p className="rounded-xl bg-surface-2 p-3 text-sm text-ink-2">{open.note}</p>}
-            <table className="w-full text-sm">
-              <thead className="text-xs text-ink-3">
-                <tr>
-                  <th className="py-2 text-start font-medium">{t.stockPages.item}</th>
-                  <th className="py-2 text-start font-medium">{t.inventory.location}</th>
-                  <th className="py-2 text-end font-medium">{t.inventory.qtyUnits}</th>
-                  <th className="py-2 text-end font-medium">{t.stockPages.cost}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {open.lines.map((l, i) => (
-                  <tr key={i}>
-                    <td className="py-2 text-ink">{locale === "ar" ? l.nameAr : l.nameEn}</td>
-                    <td className="py-2 text-ink-2">{locName(l.locationId)}</td>
-                    <td className="py-2 text-end tabular-nums">{number(l.qtyBase)}</td>
-                    <td className="py-2 text-end tabular-nums">{money.format(costOf(l.qtyBase, l.unitCostMilli))}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-line font-semibold">
-                  <td className="py-2" colSpan={3}>{t.inventory.total}</td>
-                  <td className="py-2 text-end tabular-nums">{money.format(total(open))}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </Sheet>
-      )}
+      {open && <ReceiptSheet receipt={open} locations={locations} onClose={() => setOpen(null)} />}
       {receiving && <ReceiveSheet locations={locations} onClose={() => setReceiving(false)} />}
     </>
   );
