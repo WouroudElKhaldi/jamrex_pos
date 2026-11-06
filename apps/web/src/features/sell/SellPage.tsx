@@ -568,7 +568,7 @@ export function SellPage() {
                 </div>
               </div>
               {(
-                <div className="mt-3 flex gap-2">
+                <div className="mt-3 grid grid-cols-2 gap-2">
                   <Button variant="secondary" className="flex-1" icon={<Ticket className="size-4" />} onClick={() => setCouponOpen(true)} disabled={!cart.lines.length}>
                     {t.coupons.one}
                   </Button>

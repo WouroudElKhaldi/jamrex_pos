@@ -25,7 +25,7 @@ export function DevicesPage() {
   return (
     <>
       <PageHeader title={t.devices.title} subtitle={t.devices.subtitle} />
-      <div className="grid max-w-5xl gap-4 xl:grid-cols-2">
+      <div className="grid max-w-5xl grid-cols-1 gap-4 xl:grid-cols-2">
         <PrinterCard />
         <ScannerCard />
       </div>

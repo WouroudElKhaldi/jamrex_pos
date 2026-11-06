@@ -216,7 +216,7 @@ function ReportCards({ report, catName, placeName }: { report: MoneyReportDto; c
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card className="p-5">
           <h3 className="mb-3 font-semibold text-ink">{t.payments.byCategory}</h3>
           <ul className="flex flex-col gap-3">

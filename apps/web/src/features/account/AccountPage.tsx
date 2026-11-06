@@ -30,7 +30,7 @@ export function AccountPage() {
   return (
     <>
       <PageHeader title={t.account.title} subtitle={`${me.displayName} · @${me.username}`} />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="p-6">
           <h2 className="mb-4 font-semibold text-ink">{t.auth.changeTitle}</h2>
           <ChangePasswordForm onDone={() => toast("ok", t.auth.changed)} />

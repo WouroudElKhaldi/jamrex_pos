@@ -136,7 +136,7 @@ export function VanMapPage() {
         }
       />
       {socket.refused && <div className="mb-4"><Alert>{t.errors.forbidden}</Alert></div>}
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <MapBox mapRef={ref} className="h-[60vh] min-h-80 lg:h-[calc(100vh-11rem)]" />
         <div className="flex flex-col gap-3">
           {live.isPending ? (
