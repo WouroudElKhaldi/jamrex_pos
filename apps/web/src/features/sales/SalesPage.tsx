@@ -83,7 +83,7 @@ export function SalesPage() {
   );
 }
 
-function SaleSheet({ saleId, onClose }: { saleId: string; onClose(): void }) {
+export function SaleSheet({ saleId, onClose }: { saleId: string; onClose(): void }) {
   const { t, f, dateTime, locale } = useI18n();
   const { can } = useSession();
   const money = useMoney();
