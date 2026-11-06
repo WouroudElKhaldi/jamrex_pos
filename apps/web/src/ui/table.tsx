@@ -389,12 +389,12 @@ export function DataTable<T>({ list, columns, rowKey, onRow, expanded, empty, em
             <thead className="bg-surface-2 text-xs text-ink-3">
               <tr>{columns.map((c) => <th key={c.key} className={cn("px-4 py-3 font-medium whitespace-nowrap", c.align === "end" ? "text-end" : "text-start")}>{c.header}</th>)}</tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody className="stagger divide-y divide-line">
               {list.rows.map((r) => {
                 const more = expanded?.(r);
                 return (
                   <Fragment key={rowKey(r)}>
-                    <tr onClick={onRow ? () => onRow(r) : undefined} className={cn(onRow && "cursor-pointer hover:bg-surface-2", rowClass?.(r))}>
+                    <tr onClick={onRow ? () => onRow(r) : undefined} className={cn("transition-colors", onRow && "cursor-pointer hover:bg-surface-2", rowClass?.(r))}>
                       {columns.map((c) => <td key={c.key} className={cn("px-4 py-3 text-ink-2", c.align === "end" && "text-end")}>{c.cell(r)}</td>)}
                     </tr>
                     {more && <tr className="bg-surface-2"><td colSpan={columns.length} className="px-4 py-3">{more}</td></tr>}
@@ -404,12 +404,12 @@ export function DataTable<T>({ list, columns, rowKey, onRow, expanded, empty, em
             </tbody>
           </table>
         </Card>
-        <ul className="flex flex-col gap-2 @3xl:hidden">
+        <ul className="stagger flex flex-col gap-2 @3xl:hidden">
           {list.rows.map((r) => {
             const more = expanded?.(r);
             return (
               <li key={rowKey(r)}>
-                <Card className={cn("p-4", rowClass?.(r))}>
+                <Card className={cn("p-4 transition", onRow && "hover:border-brand/40 active:scale-[0.99]", rowClass?.(r))}>
                   <div onClick={onRow ? () => onRow(r) : undefined} className={cn(onRow && "cursor-pointer")}>
                     <div className="min-w-0 font-medium text-ink">{primary.cell(r)}</div>
                     <dl className="mt-2 grid gap-1.5 text-sm">

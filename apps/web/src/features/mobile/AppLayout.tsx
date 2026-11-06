@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { Home, Map as MapIcon, Menu, Route, ShoppingCart, UsersRound } from "lucide-react";
 import type { PermissionKey } from "@pos/shared";
 import { cn } from "@/lib/cn";
@@ -19,6 +19,7 @@ interface Tab {
  */
 export function AppLayout() {
   const { t } = useI18n();
+  const { pathname } = useLocation();
   const { can } = useSession();
   const i = "size-6";
   const tabs: Tab[] = [
@@ -30,7 +31,7 @@ export function AppLayout() {
   ];
   return (
     <div className="flex min-h-dvh flex-col bg-canvas">
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] animate-in">
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] page-in" key={pathname}>
         <Outlet />
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]" aria-label={t.shell.menu}>

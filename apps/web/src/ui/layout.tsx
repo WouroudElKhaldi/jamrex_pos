@@ -67,7 +67,7 @@ export function Spinner({ className }: { className?: string }) {
 export function EmptyState({ icon, title, action }: { icon: ReactNode; title: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-      <div className="grid size-14 place-items-center rounded-2xl bg-brand-soft text-brand">{icon}</div>
+      <div className="grid size-14 place-items-center rounded-2xl bg-brand-soft text-brand pop-in">{icon}</div>
       <p className="text-sm text-ink-2">{title}</p>
       {action}
     </div>
@@ -76,7 +76,7 @@ export function EmptyState({ icon, title, action }: { icon: ReactNode; title: Re
 
 export function Alert({ tone = "danger", children }: { tone?: "danger" | "warn" | "ok"; children: ReactNode }) {
   return (
-    <div className={cn("flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm", TONES[tone])} role="alert">
+    <div className={cn("flex items-start gap-2 rounded-xl px-3 py-2.5 text-sm pop-in", TONES[tone])} role="alert">
       <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div>{children}</div>
     </div>
@@ -94,11 +94,11 @@ export function Sheet({ open, onClose, title, children, footer, wide }: { open: 
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
-      <div className={cn("absolute inset-y-0 end-0 flex w-full flex-col bg-surface shadow-[var(--shadow-pop)] animate-in", wide ? "max-w-3xl" : "max-w-lg")}>
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] fade-in" onClick={onClose} />
+      <div className={cn("absolute inset-y-0 end-0 flex w-full flex-col bg-surface shadow-[var(--shadow-pop)] sheet-in", wide ? "max-w-3xl" : "max-w-lg")}>
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
           <h2 className="text-lg font-semibold text-ink">{title}</h2>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label="close">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-ink-3 transition hover:bg-surface-2 hover:text-ink active:scale-90" aria-label="close">
             <X className="size-5" />
           </button>
         </div>

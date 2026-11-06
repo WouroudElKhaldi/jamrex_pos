@@ -6,7 +6,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 const VARIANTS: Record<Variant, string> = {
   primary: "bg-brand text-brand-ink hover:brightness-110 active:brightness-95 shadow-sm",
-  secondary: "bg-surface text-ink border border-line hover:bg-surface-2",
+  secondary: "bg-surface text-ink border border-line hover:bg-surface-2 hover:border-ink-3/40",
   ghost: "text-ink-2 hover:bg-surface-2 hover:text-ink",
   danger: "bg-danger text-white hover:brightness-110",
 };
@@ -28,7 +28,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition select-none",
+        "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition duration-150 select-none active:scale-[0.97]",
         "disabled:opacity-50 disabled:pointer-events-none",
         size === "sm" && "h-8 px-3 text-sm",
         size === "md" && "h-10 px-4 text-sm",

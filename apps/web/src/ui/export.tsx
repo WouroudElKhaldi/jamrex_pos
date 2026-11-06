@@ -94,7 +94,7 @@ export function ExportMenu({ rows, filename, disabled }: { rows: () => Cell[][] 
         <ChevronDown className="size-4 text-ink-3" />
       </Button>
       {open && (
-        <div role="menu" className="absolute end-0 top-full z-30 mt-1 w-52 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow-pop)] animate-in">
+        <div role="menu" className="absolute end-0 top-full z-30 mt-1 w-52 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow-pop)] pop-in">
           <button role="menuitem" onClick={() => void run("xlsx")} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-start text-sm text-ink hover:bg-surface-2">
             <FileSpreadsheet className="size-4 text-ok" />
             {t.exporting.excel}

@@ -25,7 +25,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={x.id}
             className={cn(
-              "pointer-events-auto flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-[var(--shadow-pop)] animate-in",
+              "pointer-events-auto flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-[var(--shadow-pop)] toast-in",
               x.tone === "ok" ? "bg-zinc-900 dark:bg-zinc-700" : "bg-danger",
             )}
           >

@@ -124,8 +124,42 @@ body {
 @keyframes receipt-out { from { transform: translateY(-100%); } to { transform: translateY(0); } }
 .receipt-out { animation: receipt-out 900ms steps(14, end) both; }
 
+/*
+ * Motion: short, plain, and only on the way in. Sheets slide from their own side (mirrored in Arabic),
+ * dialogs and menus grow a little, list rows come in one after another (only the first dozen wait).
+ */
+:root { --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); --sheet-from: 32px; }
+[dir="rtl"] { --sheet-from: -32px; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { opacity: 0.4; transform: translateX(var(--sheet-from)); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fade-in 180ms ease-out both; }
+.sheet-in { animation: sheet-in 260ms var(--ease-out) both; }
+.pop-in { animation: pop-in 180ms var(--ease-out) both; transform-origin: top; }
+.toast-in { animation: toast-in 240ms var(--ease-out) both; }
+.page-in { animation: rise-in 240ms var(--ease-out) both; }
+.stagger > * { animation: rise-in 280ms var(--ease-out) both; }
+.stagger > :nth-child(2) { animation-delay: 20ms; }
+.stagger > :nth-child(3) { animation-delay: 40ms; }
+.stagger > :nth-child(4) { animation-delay: 60ms; }
+.stagger > :nth-child(5) { animation-delay: 80ms; }
+.stagger > :nth-child(6) { animation-delay: 100ms; }
+.stagger > :nth-child(7) { animation-delay: 120ms; }
+.stagger > :nth-child(8) { animation-delay: 140ms; }
+.stagger > :nth-child(9) { animation-delay: 160ms; }
+.stagger > :nth-child(10) { animation-delay: 180ms; }
+.stagger > :nth-child(11) { animation-delay: 200ms; }
+.stagger > :nth-child(n + 12) { animation-delay: 220ms; }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /*

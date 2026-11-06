@@ -171,6 +171,7 @@ function TopBar() {
 
 export function AppShell() {
   const { compactMenu } = useAppearance();
+  const { pathname } = useLocation();
   return (
     <div className="flex min-h-dvh">
       {/* always on screen: the full menu from tablet width up, an icon rail on phones */}
@@ -186,7 +187,8 @@ export function AppShell() {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main className="w-full min-w-0 flex-1 px-3 py-4 sm:px-4 lg:px-5 animate-in">
+        {/* keyed by page, so every move to another page fades in (not query changes like ?new=1) */}
+        <main key={pathname} className="w-full min-w-0 flex-1 px-3 py-4 sm:px-4 lg:px-5 page-in">
           <Outlet />
         </main>
       </div>
