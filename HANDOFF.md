@@ -149,7 +149,7 @@ The owner's global `commit-msg` hook rejects any AI attribution in commit messag
 
 ## Next, in order
 
-**Check first.** The list conversion (last commit touching `ui/table.tsx`) passed typecheck, shared 62/62 and API 14/14, but it has NOT been run in a browser yet. Run through: paging, per-page, every filter, sale #18's sheet, the Returns page, and overflow at 360/768/1024/1920.
+The list conversion is tested: API and real Chrome (paging, per-page, filters, sale #18's sheet), no overflow on the converted pages at 360/768/1024/1920 in Arabic. English, filter clicks in the browser and card views by eye are not checked yet.
 
 Owner's open requests, in this order:
 

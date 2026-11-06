@@ -114,15 +114,15 @@ function TopBar() {
   const [theme, toggleTheme] = useTheme();
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur lg:px-8">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-1 border-b border-line bg-surface/80 px-2 backdrop-blur sm:gap-3 sm:px-4 lg:px-5">
       {me.branches.length > 0 && (
-        <label className="flex items-center gap-2 text-sm">
-          <Building2 className="size-4 text-ink-3" aria-hidden />
+        <label className="flex min-w-0 items-center gap-2 text-sm">
+          <Building2 className="hidden size-4 shrink-0 text-ink-3 sm:block" aria-hidden />
           <span className="sr-only">{t.shell.branch}</span>
           <select
             value={me.branchId ?? ""}
             onChange={(e) => switchBranch(e.target.value)}
-            className="rounded-lg bg-transparent py-1 pe-6 font-medium text-ink focus:outline-none"
+            className="w-full min-w-0 truncate rounded-lg bg-transparent py-1 font-medium text-ink focus:outline-none sm:pe-6"
             disabled={me.branches.length < 2}
           >
             {me.branches.map((b) => (
@@ -134,20 +134,20 @@ function TopBar() {
         </label>
       )}
 
-      <div className="ms-auto flex items-center gap-1">
+      <div className="ms-auto flex shrink-0 items-center sm:gap-1">
         <NavLink to="/app" onClick={() => preferFullSystem(false)} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink md:hidden" aria-label={t.mobile.openApp} title={t.mobile.openApp}>
           <Smartphone className="size-5" />
         </NavLink>
         <button
           onClick={() => setLocale(locale === "ar" ? "en" : "ar")}
-          className="rounded-lg px-3 py-2 text-sm font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink"
+          className="rounded-lg px-1.5 py-2 text-sm font-semibold text-ink-2 sm:px-3 hover:bg-surface-2 hover:text-ink"
         >
           {t.shell.language}
         </button>
         <button onClick={toggleTheme} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink" aria-label={t.shell.theme}>
           {theme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
         </button>
-        <NavLink to="/account" className="ms-1 flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-surface-2">
+        <NavLink to="/account" className="flex items-center gap-2 rounded-xl px-1 py-1.5 sm:ms-1 sm:px-2 hover:bg-surface-2">
           <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-brand">
             <UserRound className="size-4" />
           </span>
