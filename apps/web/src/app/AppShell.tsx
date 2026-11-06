@@ -1,144 +1,116 @@
-import { useState, type ReactNode } from "react";
-import { NavLink, Outlet } from "react-router";
-import {
-  Banknote,
-  Boxes,
-  Building2,
-  ChartColumn,
-  Coins,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Moon,
-  Package,
-  Receipt,
-  ReceiptText,
-  ScrollText,
-  ShieldCheck,
-  ShoppingCart,
-  Store,
-  Sun,
-  TrendingUp,
-  UserRound,
-  Users,
-  UsersRound,
-  X,
-} from "lucide-react";
-import type { PermissionKey } from "@pos/shared";
+import { useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
+import { useNav } from "./nav";
+import { Building2, ChevronDown, LogOut, Moon, Sun, UserRound } from "lucide-react";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { useSession } from "./session";
 import { useTheme } from "./theme";
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: ReactNode;
-  /** hidden unless the user holds one of these */
-  anyOf?: PermissionKey[];
-  soon?: boolean;
-}
+const COLLAPSED_KEY = "pos.nav.collapsed";
 
-function useNav(): { title?: string; items: NavItem[] }[] {
-  const { t } = useI18n();
-  const i = "size-[18px]";
-  return [
-    {
-      items: [
-        { to: "/", label: t.nav.dashboard, icon: <LayoutDashboard className={i} /> },
-        { to: "/sell", label: t.nav.sell, icon: <ShoppingCart className={i} />, anyOf: ["sell"] },
-        { to: "/products", label: t.nav.products, icon: <Package className={i} />, anyOf: ["items.view"] },
-        { to: "/inventory", label: t.nav.inventory, icon: <Boxes className={i} />, anyOf: ["stock.view"] },
-        { to: "/cash", label: t.nav.cash, icon: <Banknote className={i} />, anyOf: ["drawer.open", "cash.expense", "cash.safe", "reports.cash"] },
-        { to: "/payments", label: t.nav.payments, icon: <Receipt className={i} />, anyOf: ["cash.expense", "reports.cash"] },
-        { to: "/rates", label: t.nav.rates, icon: <TrendingUp className={i} /> },
-        { to: "/customers", label: t.nav.customers, icon: <UsersRound className={i} />, soon: true },
-        { to: "/sales", label: t.nav.sales, icon: <ReceiptText className={i} />, anyOf: ["sales.view"] },
-        { to: "/reports/day", label: t.nav.dayReport, icon: <ChartColumn className={i} />, anyOf: ["reports.sales"] },
-      ],
-    },
-    {
-      title: t.nav.staff,
-      items: [
-        { to: "/staff", label: t.nav.staff, icon: <Users className={i} />, anyOf: ["staff.view"] },
-        { to: "/roles", label: t.nav.roles, icon: <ShieldCheck className={i} />, anyOf: ["staff.view", "roles.manage"] },
-      ],
-    },
-    {
-      title: t.nav.settings,
-      items: [
-        { to: "/settings/business", label: t.nav.business, icon: <Store className={i} />, anyOf: ["settings.manage"] },
-        { to: "/settings/branches", label: t.nav.branches, icon: <Building2 className={i} />, anyOf: ["branches.manage"] },
-        { to: "/settings/currencies", label: t.nav.currencies, icon: <Coins className={i} />, anyOf: ["settings.manage"] },
-        { to: "/audit", label: t.nav.audit, icon: <ScrollText className={i} />, anyOf: ["audit.view"] },
-      ],
-    },
-  ];
-}
-
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { t, pick } = useI18n();
+/** The menu. `rail` is the narrow-screen form: icons only, one tap away, never hidden. */
+function Sidebar({ rail = false }: { rail?: boolean }) {
+  const { t, f, pick } = useI18n();
   const { me, can } = useSession();
-  const groups = useNav()
-    .map((g) => ({ ...g, items: g.items.filter((it) => !it.anyOf || it.anyOf.some(can)) }))
-    .filter((g) => g.items.length > 0);
+  const { pathname } = useLocation();
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]") as string[]));
+  const toggle = (key: string) =>
+    setCollapsed((c) => {
+      const next = new Set(c);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+      return next;
+    });
+
+  // a section disappears when the person can use nothing in it (pages still to come don't count)
+  const sections = useNav()
+    .map((sct) => ({ ...sct, items: sct.items.filter((it) => (it.soon ? true : !it.anyOf || it.anyOf.some(can))) }))
+    .filter((sct) => sct.items.some((it) => !it.soon));
+  const isActive = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
 
   return (
-    <nav className="flex h-full flex-col gap-6 overflow-y-auto px-3 py-5">
-      <div className="flex items-center gap-3 px-3">
+    <nav className={cn("flex h-full flex-col gap-1 overflow-y-auto py-5", rail ? "px-2" : "px-3")}>
+      <div className={cn("mb-4 flex items-center gap-3", rail ? "justify-center" : "px-3")}>
         <div className="grid size-10 place-items-center rounded-xl bg-brand text-lg font-bold text-brand-ink shadow-sm">
           {pick(me.business).trim().charAt(0)}
         </div>
-        <div className="min-w-0">
+        <div className={cn("min-w-0", rail && "sr-only")}>
           <p className="truncate font-semibold text-ink">{pick(me.business)}</p>
           <p className="text-xs text-ink-3">{t.app.name}</p>
         </div>
       </div>
-      {groups.map((g, gi) => (
-        <div key={gi} className="flex flex-col gap-0.5">
-          {g.title && <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-3">{g.title}</p>}
-          {g.items.map((it) =>
-            it.soon ? (
-              <span key={it.to} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-ink-3" aria-disabled>
-                {it.icon}
-                <span className="flex-1">{it.label}</span>
-                <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium">{t.nav.soon}</span>
-              </span>
-            ) : (
-              <NavLink
-                key={it.to}
-                to={it.to}
-                end={it.to === "/"}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  cn(
-                    "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition",
-                    isActive ? "bg-brand-soft text-brand" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
-                  )
-                }
-              >
-                {it.icon}
-                {it.label}
-              </NavLink>
-            ),
-          )}
-        </div>
-      ))}
+      {sections.map((sct) => {
+        const holdsCurrent = sct.items.some((it) => !it.soon && isActive(it.to));
+        const open = rail || holdsCurrent || !collapsed.has(sct.key);
+        if (rail)
+          return (
+            <div key={sct.key} className="flex flex-col items-center gap-1 border-t border-line pt-2 pb-1 first-of-type:border-t-0">
+              {sct.items
+                .filter((it) => !it.soon)
+                .map((it) => (
+                  <NavLink
+                    key={it.to}
+                    to={it.to}
+                    end
+                    title={it.label}
+                    aria-label={it.label}
+                    className={cn("grid size-10 place-items-center rounded-xl transition", isActive(it.to) ? "bg-brand-soft text-brand" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}
+                  >
+                    {it.icon}
+                  </NavLink>
+                ))}
+            </div>
+          );
+        return (
+          <div key={sct.key} className="flex flex-col gap-0.5 pb-2">
+            <button
+              type="button"
+              onClick={() => toggle(sct.key)}
+              aria-expanded={open}
+              className="flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3 hover:text-ink-2"
+            >
+              {sct.title}
+              <ChevronDown className={cn("size-3.5 transition", !open && "-rotate-90 rtl:rotate-90")} />
+            </button>
+            {open &&
+              sct.items.map((it) =>
+                it.soon ? (
+                  <span key={it.to} className="flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm text-ink-3/80" aria-disabled title={f(t.menu.phase, { n: it.soon })}>
+                    {it.icon}
+                    <span className="flex-1">{it.label}</span>
+                    <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium">{it.soon === 1 ? t.nav.soon : f(t.menu.phase, { n: it.soon })}</span>
+                  </span>
+                ) : (
+                  <NavLink
+                    key={it.to}
+                    to={it.to}
+                    end
+                    className={cn(
+                      "flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm font-medium transition",
+                      isActive(it.to) ? "bg-brand-soft text-brand" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+                    )}
+                  >
+                    {it.icon}
+                    {it.label}
+                  </NavLink>
+                ),
+              )}
+          </div>
+        );
+      })}
     </nav>
   );
 }
 
-function TopBar({ onMenu }: { onMenu(): void }) {
+function TopBar() {
   const { t, locale, setLocale, pick } = useI18n();
   const { me, switchBranch, signOut } = useSession();
   const [theme, toggleTheme] = useTheme();
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-surface/80 px-4 backdrop-blur lg:px-8">
-      <button onClick={onMenu} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 lg:hidden" aria-label={t.shell.menu}>
-        <Menu className="size-5" />
-      </button>
-
       {me.branches.length > 0 && (
         <label className="flex items-center gap-2 text-sm">
           <Building2 className="size-4 text-ink-3" aria-hidden />
@@ -183,25 +155,19 @@ function TopBar({ onMenu }: { onMenu(): void }) {
 }
 
 export function AppShell() {
-  const [open, setOpen] = useState(false);
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 border-e border-line bg-surface lg:block">
-        <Sidebar />
-      </aside>
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-slate-950/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 start-0 w-72 bg-surface shadow-[var(--shadow-pop)] animate-in">
-            <button onClick={() => setOpen(false)} className="absolute end-3 top-4 rounded-lg p-1.5 text-ink-3 hover:bg-surface-2" aria-label="close">
-              <X className="size-5" />
-            </button>
-            <Sidebar onNavigate={() => setOpen(false)} />
-          </aside>
+      {/* always on screen: the full menu from tablet width up, an icon rail on phones */}
+      <aside className="sticky top-0 h-dvh w-16 shrink-0 border-e border-line bg-surface md:w-64">
+        <div className="h-full md:hidden">
+          <Sidebar rail />
         </div>
-      )}
+        <div className="hidden h-full md:block">
+          <Sidebar />
+        </div>
+      </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar onMenu={() => setOpen(true)} />
+        <TopBar />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 lg:px-8 animate-in">
           <Outlet />
         </main>
