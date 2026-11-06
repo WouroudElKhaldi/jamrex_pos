@@ -37,9 +37,13 @@ function Sidebar({ rail = false }: { rail?: boolean }) {
   return (
     <nav className={cn("flex h-full flex-col gap-1 overflow-y-auto py-5", rail ? "px-2" : "px-3")}>
       <div className={cn("mb-4 flex items-center gap-3", rail ? "justify-center" : "px-3")}>
-        <div className="grid size-10 place-items-center rounded-xl bg-brand text-lg font-bold text-brand-ink shadow-sm">
-          {pick(me.business).trim().charAt(0)}
-        </div>
+        {me.business.logo ? (
+          <img src={me.business.logo} alt="" className="size-10 shrink-0 rounded-xl border border-line bg-white object-contain p-0.5 shadow-sm" />
+        ) : (
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand text-lg font-bold text-brand-ink shadow-sm">
+            {pick(me.business).trim().charAt(0)}
+          </div>
+        )}
         <div className={cn("min-w-0", rail && "sr-only")}>
           <p className="truncate font-semibold text-ink">{pick(me.business)}</p>
           <p className="text-xs text-ink-3">{t.app.name}</p>
@@ -68,18 +72,20 @@ function Sidebar({ rail = false }: { rail?: boolean }) {
             </div>
           );
         return (
-          <div key={sct.key} className="flex flex-col gap-0.5 pb-2">
+          <div key={sct.key} className="pb-2">
             <button
               type="button"
               onClick={() => toggle(sct.key)}
               aria-expanded={open}
-              className="flex items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3 hover:text-ink-2"
+              className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3 hover:text-ink-2"
             >
               {sct.title}
-              <ChevronDown className={cn("size-3.5 transition", !open && "-rotate-90 rtl:rotate-90")} />
+              <ChevronDown className={cn("size-3.5 transition-transform duration-300 ease-out", !open && "-rotate-90 rtl:rotate-90")} />
             </button>
-            {open &&
-              sct.items.map((it) =>
+            {/* rows grow from 0fr to 1fr, so the section slides open to its own height */}
+            <div className={cn("mt-0.5 grid transition-[grid-template-rows,opacity] duration-300 ease-out", open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")} inert={!open}>
+              <div className="flex min-h-0 flex-col gap-0.5 overflow-hidden">
+            {sct.items.map((it) =>
                 it.soon ? (
                   <span key={it.to} className="flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm text-ink-3/80" aria-disabled title={f(t.menu.phase, { n: it.soon })}>
                     {it.icon}
@@ -101,6 +107,8 @@ function Sidebar({ rail = false }: { rail?: boolean }) {
                   </NavLink>
                 ),
               )}
+              </div>
+            </div>
           </div>
         );
       })}
@@ -166,7 +174,7 @@ export function AppShell() {
   return (
     <div className="flex min-h-dvh">
       {/* always on screen: the full menu from tablet width up, an icon rail on phones */}
-      <aside className={cn("sticky top-0 h-dvh w-16 shrink-0 border-e border-line bg-surface", !compactMenu && "md:w-64")}>
+      <aside className={cn("sticky top-0 h-dvh w-16 shrink-0 border-e border-line bg-surface transition-[width] duration-300 ease-out", !compactMenu && "md:w-64")}>
         <div className={cn("h-full", !compactMenu && "md:hidden")}>
           <Sidebar rail />
         </div>
