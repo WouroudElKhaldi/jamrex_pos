@@ -26,6 +26,10 @@ import { PaymentsPage } from "./features/payments/PaymentsPage";
 import { SellPage } from "./features/sell/SellPage";
 import { SalesPage } from "./features/sales/SalesPage";
 import { DayReportPage } from "./features/reports/DayReportPage";
+import { AdjustmentsPage, CountsPage, ReceiptsPage, TransfersPage } from "./features/inventory/StockPages";
+import { CategoriesPage } from "./features/products/CategoriesPage";
+import { LocationsPage } from "./features/settings/LocationsPage";
+import { ReturnsPage } from "./features/sales/ReturnsPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -67,11 +71,19 @@ const router = createBrowserRouter([
               { path: "/audit", element: <RequirePermission anyOf={["audit.view"]}><AuditPage /></RequirePermission> },
               { path: "/products", element: <RequirePermission anyOf={["items.view"]}><ProductsPage /></RequirePermission> },
               { path: "/rates", element: <RatesPage /> },
-              { path: "/inventory", element: <RequirePermission anyOf={["stock.view"]}><InventoryPage /></RequirePermission> },
+              { path: "/inventory", element: <RequirePermission anyOf={["stock.view"]}><InventoryPage key="all" /></RequirePermission> },
               { path: "/cash", element: <RequirePermission anyOf={["drawer.open", "cash.expense", "cash.safe", "reports.cash"]}><CashPage /></RequirePermission> },
               { path: "/payments", element: <RequirePermission anyOf={["cash.expense", "reports.cash"]}><PaymentsPage /></RequirePermission> },
               { path: "/sales", element: <RequirePermission anyOf={["sales.view"]}><SalesPage /></RequirePermission> },
               { path: "/reports/day", element: <RequirePermission anyOf={["reports.sales"]}><DayReportPage /></RequirePermission> },
+              { path: "/inventory/low", element: <RequirePermission anyOf={["stock.view"]}><InventoryPage mode="low" key="low" /></RequirePermission> },
+              { path: "/inventory/receipts", element: <RequirePermission anyOf={["stock.view"]}><ReceiptsPage /></RequirePermission> },
+              { path: "/inventory/adjustments", element: <RequirePermission anyOf={["stock.view"]}><AdjustmentsPage /></RequirePermission> },
+              { path: "/inventory/transfers", element: <RequirePermission anyOf={["stock.view"]}><TransfersPage /></RequirePermission> },
+              { path: "/inventory/counts", element: <RequirePermission anyOf={["stock.count"]}><CountsPage /></RequirePermission> },
+              { path: "/products/categories", element: <RequirePermission anyOf={["items.view"]}><CategoriesPage /></RequirePermission> },
+              { path: "/settings/locations", element: <RequirePermission anyOf={["branches.manage", "stock.view"]}><LocationsPage /></RequirePermission> },
+              { path: "/sales/returns", element: <RequirePermission anyOf={["sales.view"]}><ReturnsPage /></RequirePermission> },
               { path: "/account", element: <AccountPage /> },
               { path: "*", element: <DashboardPage /> },
             ],
