@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { DayReportDto } from "@pos/shared";
+import type { DayReportDto, ItemSalesReportDto, ItemSalesRowDto, ReportRangeQuery, StockHistoryRowDto } from "@pos/shared";
 import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService } from "../../core/prisma/prisma.service";
@@ -134,5 +134,121 @@ export class ReportsService {
       topItems: [...items.values()].filter((i) => i.qtyBase > 0).sort((a, b) => b.amount - a.amount).slice(0, 10),
       byHour: [...byHour.values()].sort((a, b) => a.hour - b.hour),
     };
+  }
+
+  private branch(): string {
+    const branchId = RequestContextStore.get().branchId;
+    if (!branchId) throw new AppError("forbidden", { _: ["no_branch"] });
+    return branchId;
+  }
+
+  /**
+   * Sales per item over a period: what sold (voided receipts excluded), what came back (by the day
+   * it came back), and the net. Cost and margin only for people allowed to see margins.
+   */
+  async items(q: ReportRangeQuery): Promise<ItemSalesReportDto> {
+    const branchId = this.branch();
+    const showsMargin = !!RequestContextStore.get().permissions?.["reports.margin"];
+    const range = { gte: dayStart(q.from), lt: dayAfter(q.to) };
+    const sales = await this.db.sale.findMany({ where: { branchId, at: range, voids: { none: {} } }, select: { id: true, lines: true } });
+    const returns = await this.db.saleReturn.findMany({ where: { branchId, at: range }, select: { lines: true } });
+    const soldLines = new Map(
+      (await this.db.saleLine.findMany({ where: { id: { in: returns.flatMap((r) => r.lines.map((l) => l.saleLineId)) } }, select: { id: true, unitCostMilli: true, nameAr: true, nameEn: true } })).map((l) => [l.id, l]),
+    );
+
+    type Acc = Omit<ItemSalesRowDto, "code" | "categoryId"> & { costMilli: number; missingCost: number; saleIds: Set<string> };
+    const acc = new Map<string, Acc>();
+    const row = (itemId: string, nameAr: string, nameEn: string) => {
+      let r = acc.get(itemId);
+      if (!r) acc.set(itemId, (r = { itemId, nameAr, nameEn, qtySold: 0, qtyReturned: 0, receipts: 0, sales: 0, returns: 0, net: 0, costMilli: 0, missingCost: 0, saleIds: new Set() }));
+      return r;
+    };
+    for (const s of sales)
+      for (const l of s.lines) {
+        const r = row(l.itemId, l.nameAr, l.nameEn);
+        r.qtySold += l.qty * l.qtyBase;
+        r.sales += l.lineTotal;
+        r.saleIds.add(s.id);
+        if (l.unitCostMilli === null) r.missingCost++;
+        else r.costMilli += l.unitCostMilli * l.qty * l.qtyBase;
+      }
+    for (const ret of returns)
+      for (const l of ret.lines) {
+        const sl = soldLines.get(l.saleLineId);
+        const r = row(l.itemId, sl?.nameAr ?? "", sl?.nameEn ?? "");
+        r.qtyReturned += l.qty * l.qtyBase;
+        r.returns += l.amount;
+        if (sl?.unitCostMilli != null) r.costMilli -= sl.unitCostMilli * l.qty * l.qtyBase;
+      }
+
+    // the item's own name (size, variant), not the pack name a receipt line carries
+    const items = new Map(
+      (await this.db.item.findMany({ where: { id: { in: [...acc.keys()] } }, select: { id: true, code: true, categoryId: true, nameAr: true, nameEn: true, sizeAr: true, sizeEn: true, variantAr: true, variantEn: true } })).map((i) => [
+        i.id,
+        { code: i.code, categoryId: i.categoryId, nameAr: [i.nameAr, i.sizeAr, i.variantAr].filter(Boolean).join(" · "), nameEn: [i.nameEn, i.sizeEn, i.variantEn].filter(Boolean).join(" · ") },
+      ]),
+    );
+    const rows: ItemSalesRowDto[] = [...acc.values()]
+      .map(({ saleIds, costMilli, missingCost, ...r }) => ({
+        ...r,
+        nameAr: items.get(r.itemId)?.nameAr || r.nameAr,
+        nameEn: items.get(r.itemId)?.nameEn || r.nameEn,
+        code: items.get(r.itemId)?.code ?? "",
+        categoryId: items.get(r.itemId)?.categoryId ?? null,
+        receipts: saleIds.size,
+        net: r.sales - r.returns,
+        ...(showsMargin ? { costMilli, missingCost } : {}),
+      }))
+      .filter((r) => !q.categoryId || r.categoryId === q.categoryId)
+      .sort((a, b) => b.net - a.net);
+
+    const sum = (k: "qtySold" | "qtyReturned" | "sales" | "returns" | "net") => rows.reduce((n, r) => n + r[k], 0);
+    return {
+      from: q.from,
+      to: q.to,
+      rows,
+      totals: { qtySold: sum("qtySold"), qtyReturned: sum("qtyReturned"), sales: sum("sales"), returns: sum("returns"), net: sum("net"), ...(showsMargin ? { costMilli: rows.reduce((n, r) => n + (r.costMilli ?? 0), 0) } : {}) },
+      showsMargin,
+    };
+  }
+
+  /**
+   * Stock per item over a period, all locations together: what was there at the start, what came
+   * in, sold (voids give it back), came back from customers, was corrected, and what's left.
+   * Transfers and opened cartons move stock without changing the total, so they don't show.
+   */
+  async stock(q: ReportRangeQuery): Promise<StockHistoryRowDto[]> {
+    const branchId = this.branch();
+    const from = dayStart(q.from);
+    const before = await this.db.stockMove.groupBy({ by: ["itemId"], where: { branchId, at: { lt: from } }, _sum: { qtyBase: true } });
+    const during = await this.db.stockMove.groupBy({ by: ["itemId", "kind"], where: { branchId, at: { gte: from, lt: dayAfter(q.to) } }, _sum: { qtyBase: true } });
+    const acc = new Map<string, { opening: number; received: number; sold: number; returned: number; adjusted: number; moved: number }>();
+    const get = (id: string) => {
+      let r = acc.get(id);
+      if (!r) acc.set(id, (r = { opening: 0, received: 0, sold: 0, returned: 0, adjusted: 0, moved: 0 }));
+      return r;
+    };
+    for (const b of before) get(b.itemId).opening += b._sum.qtyBase ?? 0;
+    for (const d of during) {
+      const r = get(d.itemId);
+      const n = d._sum.qtyBase ?? 0;
+      if (d.kind === "RECEIVE") r.received += n;
+      else if (d.kind === "SALE" || d.kind === "VOID" || d.kind === "DELIVERY") r.sold -= n;
+      else if (d.kind === "RETURN") r.returned += n;
+      else if (d.kind === "TRANSFER" || d.kind === "REPACK") r.moved += n;
+      else r.adjusted += n;
+    }
+    const items = await this.db.item.findMany({
+      where: { id: { in: [...acc.keys()] }, ...(q.categoryId ? { categoryId: q.categoryId } : {}) },
+      select: { id: true, code: true, nameAr: true, nameEn: true, sizeAr: true, sizeEn: true, variantAr: true, variantEn: true },
+      orderBy: { nameEn: "asc" },
+    });
+    return items
+      .map((i) => {
+        const r = acc.get(i.id)!;
+        const { id, ...names } = i;
+        return { itemId: id, ...names, opening: r.opening, received: r.received, sold: r.sold, returned: r.returned, adjusted: r.adjusted, closing: r.opening + r.received - r.sold + r.returned + r.adjusted + r.moved };
+      })
+      .filter((r) => r.opening !== 0 || r.received || r.sold || r.returned || r.adjusted || r.closing !== 0);
   }
 }
