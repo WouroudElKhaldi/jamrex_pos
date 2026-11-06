@@ -78,7 +78,7 @@ model Setting {
 
 model Employee {
   /// this person's theme, text size and menu; see appearanceInput
-  appearance Json @default("{}")
+  appearance         Json      @default("{}")
   id                 String    @id @default(cuid())
   /// stored lower-case; used to sign in
   username           String    @unique
@@ -353,13 +353,13 @@ model Item {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  brand       Brand?       @relation(fields: [brandId], references: [id], onDelete: SetNull)
-  unit        Unit?        @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  category    Category?            @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brand       Brand?               @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  unit        Unit?                @relation(fields: [unitId], references: [id], onDelete: SetNull)
   attributes  ItemAttributeValue[]
   packs       Pack[]
-  bundleParts BundlePart[] @relation("bundle")
-  partOf      BundlePart[] @relation("part")
+  bundleParts BundlePart[]         @relation("bundle")
+  partOf      BundlePart[]         @relation("part")
   costs       CostChange[]
 
   @@index([categoryId])
@@ -544,6 +544,8 @@ enum StockMoveKind {
   TRANSFER
   REPACK
   DELIVERY
+  /// goods sent back to the supplier they were bought from
+  SUPPLIER_RETURN
 }
 
 /// APPEND-ONLY. Every change to stock, in base units (+ in, − out). Stock on hand is the sum.
@@ -576,18 +578,18 @@ model StockMove {
 
 /// A delivery of goods from head office or a supplier. The header never changes after saving.
 model GoodsReceipt {
-  id        String   @id @default(cuid())
-  branchId  String
-  number    Int
+  id         String   @id @default(cuid())
+  branchId   String
+  number     Int
   /// head office, a supplier name… (suppliers become records in phase 2)
-  source    String   @default("")
+  source     String   @default("")
   /// the supplier on file, when it came from one
   supplierId String?
-  reference String   @default("")
-  note      String   @default("")
-  actorId   String?
-  actorName String
-  at        DateTime @default(now())
+  reference  String   @default("")
+  note       String   @default("")
+  actorId    String?
+  actorName  String
+  at         DateTime @default(now())
 
   lines GoodsReceiptLine[]
 
@@ -826,7 +828,7 @@ model IncomeCategory {
 /// APPEND-ONLY. Money in that isn't a sale (empty cartons, supplier rebate, owner putting money in…),
 /// in the currency actually received, into the place it went (drawer, safe, bank, wallet).
 model Income {
-  id          String    @id @default(cuid())
+  id          String   @id @default(cuid())
   branchId    String
   number      Int
   /// null for quick income logged at the till without a category
@@ -837,13 +839,13 @@ model Income {
   cashPlaceId String
   shiftId     String?
   /// who paid us
-  payer       String    @default("")
+  payer       String   @default("")
   /// the day it was actually received; may be earlier than when it was recorded
-  receivedAt  DateTime  @default(now())
-  note        String    @default("")
+  receivedAt  DateTime @default(now())
+  note        String   @default("")
   actorId     String
   actorName   String
-  at          DateTime  @default(now())
+  at          DateTime @default(now())
 
   @@unique([branchId, number])
   @@index([branchId, receivedAt])
@@ -1344,4 +1346,51 @@ model Invoice {
 
   @@unique([branchId, number])
   @@index([branchId, at])
+}
+
+/// APPEND-ONLY. Goods from a purchase sent back to its supplier: stock goes out at the cost paid,
+/// and what we owe them drops by the same amount.
+model PurchaseReturn {
+  id         String   @id @default(cuid())
+  branchId   String
+  number     Int
+  supplierId String
+  /// the purchase (goods receipt) the goods came in on
+  receiptId  String
+  /// the supplier's credit note number, if they gave one
+  reference  String   @default("")
+  reason     String   @default("")
+  note       String   @default("")
+  /// base minor units: what came off the supplier's account
+  total      Int
+  actorId    String
+  actorName  String
+  at         DateTime @default(now())
+
+  lines PurchaseReturnLine[]
+
+  @@unique([branchId, number])
+  @@index([branchId, at])
+  @@index([supplierId])
+  @@index([receiptId])
+}
+
+/// APPEND-ONLY.
+model PurchaseReturnLine {
+  id             String         @id @default(cuid())
+  returnId       String
+  receiptLineId  String
+  itemId         String
+  packId         String
+  qtyPacks       Int
+  /// the pack's size, as received
+  qtyBase        Int
+  locationId     String
+  form           StockForm
+  /// cost of ONE base unit as bought, milli-minor units
+  unitCostMilli  Int
+  purchaseReturn PurchaseReturn @relation(fields: [returnId], references: [id], onDelete: Restrict)
+
+  @@index([returnId])
+  @@index([receiptLineId])
 }
