@@ -1,8 +1,8 @@
-import { useDeferredValue, useState } from "react";
-import { Link, useLocation } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, UsersRound } from "lucide-react";
-import type { CustomerDto, CustomerInput, Page } from "@pos/shared";
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Plus, UsersRound } from "lucide-react";
+import type { CustomerDto, CustomerInput } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useErrorText } from "@/lib/errors";
@@ -11,7 +11,8 @@ import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { fetchAllPages, useMajor } from "@/ui/export";
 import { Button, Field, Input, Switch } from "@/ui/controls";
-import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { Alert, Badge, PageHeader, Sheet } from "@/ui/layout";
+import { DataTable, FilterBar, useServerList, type Column, type Filter } from "@/ui/table";
 import { useToast } from "@/ui/toast";
 
 type Draft = Omit<CustomerInput, "creditLimit"> & { id?: string; limitText: string };
@@ -27,17 +28,32 @@ export function CustomersPage() {
   const money = useMoney();
   const major = useMajor();
   const base = useCustomerBase();
-  const [text, setText] = useState("");
-  const [owing, setOwing] = useState(false);
+  const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft | null>(null);
-  const q = useDeferredValue(text.trim());
-  const query = `owing=${owing}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
-  const list = useQuery({ queryKey: ["customers", "list", query], queryFn: () => api.get<Page<CustomerDto>>(`/customers?limit=100&${query}`) });
+  const filters = useMemo<Filter<CustomerDto>[]>(
+    () => [
+      { key: "q", label: t.customers.findPlaceholder, kind: "text" },
+      { key: "owing", label: t.customers.onlyOwing, kind: "select", options: [{ value: "true", label: t.table.yes }] },
+      { key: "balance", label: t.customers.owes, kind: "money" },
+      { key: "address", label: t.customers.address, kind: "text" },
+      { key: "active", label: t.cols.status, kind: "select", options: [{ value: "yes", label: t.app.active }, { value: "no", label: t.app.inactive }] },
+    ],
+    [t],
+  );
+  const { list, query } = useServerList<CustomerDto>({ key: "customers", path: "/customers", filters });
 
   const exportRows = async () => {
-    const all = await fetchAllPages<CustomerDto>(`/customers?${query}`);
+    const all = await fetchAllPages<CustomerDto>(`/customers?${query()}`);
     return [[t.customers.name, t.customers.phone, t.customers.address, t.customers.creditLimit, t.customers.owes], ...all.map((c) => [c.name, c.phone, c.address, major(c.creditLimit), major(c.balance)])];
   };
+
+  const columns: Column<CustomerDto>[] = [
+    { key: "name", header: t.customers.name, primary: true, cell: (c) => <span className="flex items-center gap-2 font-semibold text-ink">{c.name}{!c.active && <Badge tone="warn">{t.app.inactive}</Badge>}</span> },
+    { key: "phone", header: t.customers.phone, cell: (c) => (c.phone ? <span dir="ltr">{c.phone}</span> : "—") },
+    { key: "address", header: t.customers.address, cell: (c) => c.address || "—" },
+    { key: "limit", header: t.customers.creditLimit, align: "end", cell: (c) => <span className="whitespace-nowrap tabular-nums">{money.format(c.creditLimit)}</span> },
+    { key: "balance", header: t.customers.owes, align: "end", cell: (c) => <span className={cn("font-semibold whitespace-nowrap tabular-nums", c.balance > 0 ? "text-danger" : "text-ink-3")}>{money.format(c.balance)}</span> },
+  ];
 
   return (
     <>
@@ -47,33 +63,8 @@ export function CustomersPage() {
         subtitle={t.customers.subtitle}
         actions={can("customers.edit") && <Button icon={<Plus className="size-4" />} onClick={() => setDraft(blankCustomer())}>{t.customers.add}</Button>}
       />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="relative min-w-52 flex-1">
-          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t.customers.findPlaceholder} className="ps-9" aria-label={t.customers.findPlaceholder} />
-        </div>
-        <Switch checked={owing} onChange={setOwing} label={t.customers.onlyOwing} />
-      </div>
-      {list.isPending ? (
-        <Spinner />
-      ) : !list.data?.items.length ? (
-        <EmptyState icon={<UsersRound className="size-6" />} title={t.customers.noneFound} />
-      ) : (
-        <Card className="divide-y divide-line">
-          {list.data.items.map((c) => (
-            <Link key={c.id} to={`${base}/${c.id}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-surface-2">
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 truncate font-semibold text-ink">
-                  {c.name}
-                  {!c.active && <Badge tone="warn">{t.app.inactive}</Badge>}
-                </p>
-                {c.phone && <p className="text-sm text-ink-3" dir="ltr">{c.phone}</p>}
-              </div>
-              <p className={cn("shrink-0 font-semibold tabular-nums", c.balance > 0 ? "text-danger" : "text-ink-3")}>{money.format(c.balance)}</p>
-            </Link>
-          ))}
-        </Card>
-      )}
+      <FilterBar list={list} />
+      <DataTable list={list} columns={columns} rowKey={(c) => c.id} onRow={(c) => navigate(`${base}/${c.id}`)} emptyIcon={<UsersRound className="size-6" />} empty={t.customers.noneFound} />
       {draft && <CustomerEditor draft={draft} onClose={() => setDraft(null)} />}
     </>
   );

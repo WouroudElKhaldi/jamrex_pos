@@ -1,14 +1,16 @@
-import { useDeferredValue, useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Boxes, FolderTree, Package, Plus, Search, X } from "lucide-react";
-import type { CategoryDto, ItemDto, Page } from "@pos/shared";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Boxes, FolderTree, Package, Plus, X } from "lucide-react";
+import type { CategoryDto, ItemDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
-import { Button, Checkbox, Input } from "@/ui/controls";
-import { Badge, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
+import { Button, Checkbox } from "@/ui/controls";
+import { Badge, PageHeader } from "@/ui/layout";
+import { DataTable, FilterBar, useServerList, type Column, type Filter } from "@/ui/table";
+import { brandsQuery, unitsQuery } from "./LookupPages";
 import { CategoriesSheet } from "./CategoriesSheet";
 import { ItemEditor } from "./ItemEditor";
 import { CartonsSheet } from "./CartonsSheet";
@@ -16,13 +18,12 @@ import { fetchAllPages, useMajor } from "@/ui/export";
 
 export const categoriesQuery = { queryKey: ["categories"], queryFn: () => api.get<CategoryDto[]>("/categories") } as const;
 
+const ALL_ITEMS = { active: "all" };
+
 export function ProductsPage() {
   const { t, f, pick, locale } = useI18n();
   const { can } = useSession();
   const money = useMoney();
-  const [search, setSearch] = useState("");
-  const q = useDeferredValue(search.trim());
-  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [editing, setEditing] = useState<ItemDto | "new" | null>(null);
   const [showCategories, setShowCategories] = useState(false);
   // ticked items, kept across searches so several products can be gathered for one carton
@@ -37,19 +38,22 @@ export function ProductsPage() {
     });
   const categories = useQuery(categoriesQuery);
 
-  const items = useInfiniteQuery({
-    queryKey: ["items", q, categoryId],
-    initialPageParam: "",
-    queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams({ active: "all", limit: "50" });
-      if (q) params.set("q", q);
-      if (categoryId) params.set("categoryId", categoryId);
-      if (pageParam) params.set("cursor", pageParam);
-      return api.get<Page<ItemDto>>(`/items?${params}`);
-    },
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-  });
-  const rows = items.data?.pages.flatMap((p) => p.items) ?? [];
+  const brands = useQuery(brandsQuery);
+  const units = useQuery(unitsQuery);
+  const filters = useMemo<Filter<ItemDto>[]>(
+    () => [
+      { key: "q", label: t.products.search, kind: "text" },
+      { key: "categoryId", label: t.cols.category, kind: "select", options: (categories.data ?? []).filter((c) => c.active).map((c) => ({ value: c.id, label: `${pick(c)} · ${c.itemCount}` })) },
+      { key: "brandId", label: t.cols.brand, kind: "select", options: (brands.data ?? []).map((b) => ({ value: b.id, label: pick(b) })) },
+      { key: "unitId", label: t.cols.unit, kind: "select", options: (units.data ?? []).map((u) => ({ value: u.id, label: pick(u) })) },
+      { key: "active", label: t.cols.status, kind: "select", required: true, options: [{ value: "all", label: t.table.any }, { value: "true", label: t.app.active }, { value: "false", label: t.app.inactive }] },
+      { key: "photo", label: t.cols.photo, kind: "select", options: [{ value: "yes", label: t.cols.withPhoto }, { value: "no", label: t.cols.withoutPhoto }] },
+      { key: "price", label: t.products.price, kind: "money" },
+    ],
+    [t, pick, categories.data, brands.data, units.data],
+  );
+  const { list, query } = useServerList<ItemDto>({ key: "items", path: "/items", filters, initial: ALL_ITEMS });
+  const rows = list.rows;
   const catName = (id: string | null) => {
     const c = categories.data?.find((x) => x.id === id);
     return c ? pick(c) : t.products.noCategory;
@@ -63,10 +67,7 @@ export function ProductsPage() {
   const major = useMajor();
   // every item matching the current search and category, one row per pack (single, carton…)
   const exportRows = async () => {
-    const params = new URLSearchParams({ active: "all" });
-    if (q) params.set("q", q);
-    if (categoryId) params.set("categoryId", categoryId);
-    const all = await fetchAllPages<ItemDto>(`/items?${params}`);
+    const all = await fetchAllPages<ItemDto>(`/items?${query()}`);
     const withCost = all.some((i) => i.costMilli != null);
     const x = t.exporting;
     return [
@@ -91,6 +92,65 @@ export function ProductsPage() {
     ];
   };
 
+  const columns: Column<ItemDto>[] = [
+    {
+      key: "item",
+      header: t.stockPages.item,
+      primary: true,
+      cell: (i) => {
+        const { name, extra } = label(i);
+        return (
+          <div className="flex items-center gap-3">
+            {canEdit && (
+              <span onClick={(e) => e.stopPropagation()}>
+                <Checkbox checked={picked.has(i.id)} onChange={() => toggle(i)} label={<span className="sr-only">{t.products.selectRow}</span>} />
+              </span>
+            )}
+            <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-2 text-ink-3">
+              {i.imageUrl ? <img src={i.imageUrl} alt="" className="size-full object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <Package className="size-5" />}
+            </div>
+            <div className="min-w-0">
+              <p className="font-medium text-ink">{name}</p>
+              <p className="text-xs text-ink-3">
+                {extra && <span>{extra} · </span>}
+                <span dir="ltr">{i.code}</span>
+              </p>
+            </div>
+          </div>
+        );
+      },
+    },
+    { key: "category", header: t.cols.category, cell: (i) => catName(i.categoryId) },
+    {
+      key: "packs",
+      header: t.cols.cartons,
+      cell: (i) => {
+        const cartons = i.packs.filter((p) => p.qtyBase > 1 && p.active);
+        if (!cartons.length && i.active) return <span className="text-ink-3">—</span>;
+        return (
+          <div className="flex flex-wrap justify-end gap-1.5 @3xl:justify-start">
+            {cartons.map((c) => (
+              <Badge key={c.id}>
+                {f(t.products.perCarton, { n: c.qtyBase })}: {money.format(c.price)}
+                {c.wholesalePrice != null && <span className="text-ink-3"> · {t.products.wholesaleShort} {money.format(c.wholesalePrice)}</span>}
+              </Badge>
+            ))}
+            {!i.active && <Badge tone="warn">{t.products.inactive}</Badge>}
+          </div>
+        );
+      },
+    },
+    {
+      key: "price",
+      header: t.products.price,
+      align: "end",
+      cell: (i) => {
+        const single = i.packs.find((p) => p.qtyBase === 1);
+        return single?.price != null ? <span className="text-base font-semibold whitespace-nowrap tabular-nums text-ink">{money.format(single.price)}</span> : <span className="text-sm text-ink-3">{t.products.noPrice}</span>;
+      },
+    },
+  ];
+
   return (
     <>
       <PageHeader exportRows={exportRows}
@@ -110,26 +170,7 @@ export function ProductsPage() {
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.products.search} className="h-11 ps-10" aria-label={t.app.search} />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {[{ id: null, label: t.products.allCategories }, ...(categories.data ?? []).filter((c) => c.active && !c.parentId).map((c) => ({ id: c.id, label: `${pick(c)} · ${c.itemCount}` }))].map((c) => (
-            <button
-              key={c.id ?? "all"}
-              onClick={() => setCategoryId(c.id)}
-              className={cn(
-                "rounded-full border px-3 py-1.5 text-sm transition",
-                categoryId === c.id ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface text-ink-2 hover:border-brand hover:text-ink",
-              )}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <FilterBar list={list} />
 
       {canEdit && picked.size > 0 && (
         <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-brand/30 bg-brand-soft px-4 py-2.5 shadow-[var(--shadow-card)]">
@@ -146,55 +187,7 @@ export function ProductsPage() {
         </div>
       )}
 
-      {items.isPending ? (
-        <Spinner />
-      ) : rows.length === 0 ? (
-        <EmptyState icon={<Package className="size-6" />} title={q ? t.products.emptySearch : t.products.empty} />
-      ) : (
-        <Card className="overflow-hidden">
-          <ul className="divide-y divide-line">
-            {rows.map((i) => {
-              const { name, extra } = label(i);
-              const single = i.packs.find((p) => p.qtyBase === 1);
-              const cartons = i.packs.filter((p) => p.qtyBase > 1 && p.active);
-              return (
-                <li key={i.id} className={cn("flex items-center", picked.has(i.id) && "bg-brand-soft/50")}>
-                  {canEdit && <Checkbox checked={picked.has(i.id)} onChange={() => toggle(i)} className="ps-5 py-4" label={<span className="sr-only">{t.products.selectRow}</span>} />}
-                  <button onClick={() => setEditing(i)} className={cn("flex min-w-0 flex-1 items-center gap-4 px-5 py-3 text-start transition hover:bg-surface-2", !i.active && "opacity-60")}>
-                    <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-2 text-ink-3">
-                      {i.imageUrl ? <img src={i.imageUrl} alt="" className="size-full object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <Package className="size-5" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-ink">{name}</p>
-                      <p className="truncate text-xs text-ink-3">
-                        {extra && <span>{extra} · </span>}
-                        {catName(i.categoryId)} · <span dir="ltr">{i.code}</span>
-                      </p>
-                    </div>
-                    <div className="hidden flex-wrap justify-end gap-1.5 sm:flex">
-                      {cartons.map((c) => (
-                        <Badge key={c.id}>
-                          {f(t.products.perCarton, { n: c.qtyBase })}: {money.format(c.price)}
-                          {c.wholesalePrice != null && <span className="text-ink-3"> · {t.products.wholesaleShort} {money.format(c.wholesalePrice)}</span>}
-                        </Badge>
-                      ))}
-                      {!i.active && <Badge tone="warn">{t.products.inactive}</Badge>}
-                    </div>
-                    <p className="w-24 shrink-0 text-end text-lg font-semibold tabular-nums text-ink">{single?.price != null ? money.format(single.price) : <span className="text-sm font-normal text-ink-3">{t.products.noPrice}</span>}</p>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      )}
-      {items.hasNextPage && (
-        <div className="mt-4 flex justify-center">
-          <Button variant="secondary" onClick={() => void items.fetchNextPage()} loading={items.isFetchingNextPage}>
-            {t.products.loadMore}
-          </Button>
-        </div>
-      )}
+      <DataTable list={list} columns={columns} rowKey={(i) => i.id} onRow={(i) => setEditing(i)} rowClass={(i) => !i.active && "opacity-60"} emptyIcon={<Package className="size-6" />} empty={t.products.empty} />
 
       {editing && money.ready && <ItemEditor item={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       {addingCartons && (

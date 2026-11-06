@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gift, Printer, Receipt as ReceiptIcon, RotateCcw, Search, XCircle } from "lucide-react";
+import { Gift, Printer, Receipt as ReceiptIcon, RotateCcw, XCircle } from "lucide-react";
 import { asBase, fromBase, returnShare, roundToStep, type SaleDto, type SaleReturnDto, type TillStateDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -10,12 +10,11 @@ import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Button, Field, Input, Select } from "@/ui/controls";
-import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { Alert, Badge, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { DataTable, FilterBar, useServerList, type Column, type Filter } from "@/ui/table";
 import { useToast } from "@/ui/toast";
 import { ReceiptView } from "../sell/Receipt";
-import { useMajor, stamp } from "@/ui/export";
-
-const today = () => new Intl.DateTimeFormat("en-CA").format(new Date());
+import { fetchAllPages, useMajor, stamp } from "@/ui/export";
 
 function status(s: SaleDto): { label: "voided" | "returned" | "partReturned" | null; tone: "danger" | "warn" | "neutral" } {
   if (s.voided) return { label: "voided", tone: "danger" };
@@ -26,72 +25,108 @@ function status(s: SaleDto): { label: "voided" | "returned" | "partReturned" | n
 }
 
 export function SalesPage() {
-  const { t, f, locale } = useI18n();
+  const { t, f, locale, dateTime } = useI18n();
+  const { docNo } = useDocuments();
   const money = useMoney();
-  const [day, setDay] = useState(today());
-  const [number, setNumber] = useState("");
   const [open, setOpen] = useState<SaleDto | null>(null);
-  const sales = useQuery({
-    queryKey: ["sales", day, number],
-    queryFn: () => api.get<SaleDto[]>(number ? `/sales?number=${encodeURIComponent(number)}` : `/sales?from=${day}&to=${day}`),
-  });
+  const filters = useMemo<Filter<SaleDto>[]>(
+    () => [
+      { key: "at", label: t.cols.date, kind: "date" },
+      { key: "number", label: t.sales.searchNumber, kind: "text", digits: true },
+      { key: "customer", label: t.cols.customer, kind: "text" },
+      { key: "employee", label: t.cols.cashier, kind: "text" },
+      { key: "status", label: t.cols.status, kind: "select", options: [{ value: "clean", label: t.cols.clean }, { value: "partial", label: t.sales.partReturned }, { value: "full", label: t.sales.returned }, { value: "voided", label: t.sales.voided }] },
+      { key: "credit", label: t.cols.payment, kind: "select", options: [{ value: "yes", label: t.cols.onCredit }, { value: "no", label: t.cols.paid }] },
+      { key: "priceList", label: t.sell.priceList, kind: "select", options: [{ value: "retail", label: t.sell.retail }, { value: "wholesale", label: t.sell.wholesale }] },
+      { key: "total", label: t.sell.total, kind: "money" },
+    ],
+    [t],
+  );
+  const { list, query } = useServerList<SaleDto>({ key: "sales", path: "/sales", filters });
 
   const exMajor = useMajor();
   // one row per sold line, with the receipt's details, so totals per item or cashier are one pivot away
-  const exportRows = () => [
-    [t.exporting.number, t.exporting.date, t.sell.cashier, t.sell.customer, t.sell.priceList, t.stockPages.item, t.sell.qty, t.sell.unitPrice, `${t.sell.discount} %`, t.sell.total, t.exporting.status],
-    ...(sales.data ?? []).flatMap((s) =>
-      s.lines.map((l) => [s.number, stamp(s.at), s.employeeName, s.customerName, s.priceList === "wholesale" ? t.sell.wholesale : t.sell.retail, locale === "ar" ? l.nameAr : l.nameEn, l.qty, exMajor(l.unitPrice), l.discountBp / 100, exMajor(l.lineTotal), s.voided ? t.sales.voided : ""]),
-    ),
+  const exportRows = async () => {
+    const all = await fetchAllPages<SaleDto>(`/sales?${query()}`);
+    return [
+      [t.exporting.number, t.exporting.date, t.sell.cashier, t.sell.customer, t.sell.priceList, t.stockPages.item, t.sell.qty, t.sell.unitPrice, `${t.sell.discount} %`, t.sell.total, t.exporting.status],
+      ...all.flatMap((s) =>
+        s.lines.map((l) => [s.number, stamp(s.at), s.employeeName, s.customerName, s.priceList === "wholesale" ? t.sell.wholesale : t.sell.retail, locale === "ar" ? l.nameAr : l.nameEn, l.qty, exMajor(l.unitPrice), l.discountBp / 100, exMajor(l.lineTotal), s.voided ? t.sales.voided : ""]),
+      ),
+    ];
+  };
+
+  const columns: Column<SaleDto>[] = [
+    { key: "number", header: t.cols.number, primary: true, cell: (s) => <bdi className="font-semibold tabular-nums text-ink">#{docNo("sale", s.number)}</bdi> },
+    { key: "at", header: t.cols.date, cell: (s) => <span className="whitespace-nowrap">{dateTime(s.at)}</span> },
+    { key: "employee", header: t.cols.cashier, cell: (s) => s.employeeName },
+    { key: "customer", header: t.cols.customer, cell: (s) => s.customerName || "—" },
+    { key: "qty", header: t.cols.qty, cell: (s) => f(t.sales.lines, { n: s.lines.reduce((n, l) => n + l.qty, 0) }) },
+    {
+      key: "status",
+      header: t.cols.status,
+      cell: (s) => {
+        const st = status(s);
+        if (!st.label && s.priceList !== "wholesale" && s.creditAmount === 0) return <span className="text-ink-3">—</span>;
+        return (
+          <span className="inline-flex flex-wrap justify-end gap-1 @3xl:justify-start">
+            {s.priceList === "wholesale" && <Badge tone="warn">{t.sell.wholesale}</Badge>}
+            {s.creditAmount > 0 && <Badge tone="brand">{t.cols.onCredit}</Badge>}
+            {st.label && <Badge tone={st.tone}>{t.sales[st.label]}</Badge>}
+          </span>
+        );
+      },
+    },
+    { key: "total", header: t.sell.total, align: "end", cell: (s) => <span className={cn("font-semibold whitespace-nowrap tabular-nums", s.voided ? "text-ink-3 line-through" : "text-ink")}>{money.format(s.total)}</span> },
   ];
 
   return (
     <>
       <PageHeader exportRows={exportRows} title={t.sales.title} subtitle={t.sales.subtitle} />
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label={t.sales.day}>{(p) => <Input {...p} type="date" value={day} max={today()} onChange={(e) => setDay(e.target.value)} dir="ltr" className="w-44" />}</Field>
-        <Field label={t.sales.searchNumber}>
-          {(p) => (
-            <div className="relative">
-              <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-              <Input {...p} value={number} onChange={(e) => setNumber(e.target.value.replace(/\D/g, ""))} inputMode="numeric" dir="ltr" className="w-44 ps-9" />
-            </div>
-          )}
-        </Field>
-      </div>
-      {sales.isPending ? (
-        <Spinner />
-      ) : !sales.data?.length ? (
-        <EmptyState icon={<ReceiptIcon className="size-6" />} title={t.sales.noSales} />
-      ) : (
-        <Card className="overflow-hidden">
-          <ul className="divide-y divide-line">
-            {sales.data.map((s) => {
-              const st = status(s);
-              return (
-                <li key={s.id}>
-                  <button onClick={() => setOpen(s)} className="flex w-full items-center gap-4 px-5 py-3 text-start hover:bg-surface-2">
-                    <span className="w-14 font-semibold tabular-nums text-ink" dir="ltr">
-                      #{s.number}
-                    </span>
-                    <span className="w-16 text-sm tabular-nums text-ink-2" dir="ltr">
-                      {new Date(s.at).toLocaleTimeString(locale === "ar" ? "ar-LB-u-nu-latn" : "en-GB", { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-ink-2">
-                      {s.employeeName} · {f(t.sales.lines, { n: s.lines.reduce((n, l) => n + l.qty, 0) })}
-                    </span>
-                    {s.priceList === "wholesale" && <Badge tone="warn">{t.sell.wholesale}</Badge>}
-                    {st.label && <Badge tone={st.tone}>{t.sales[st.label]}</Badge>}
-                    <span className={cn("w-24 text-end font-semibold tabular-nums", s.voided ? "text-ink-3 line-through" : "text-ink")}>{money.format(s.total)}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      )}
+      <FilterBar list={list} />
+      <DataTable list={list} columns={columns} rowKey={(s) => s.id} onRow={(s) => setOpen(s)} emptyIcon={<ReceiptIcon className="size-6" />} empty={t.sales.noSales} />
       {open && <SaleSheet saleId={open.id} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+/** What came back on this sale, return by return, and whether anything is still with the customer. */
+function ReturnsOnSale({ sale }: { sale: SaleDto }) {
+  const { t, f, dateTime, locale, number } = useI18n();
+  const { docNo } = useDocuments();
+  const money = useMoney();
+  const st = status(sale);
+  const sold = sale.lines.reduce((n, l) => n + l.qty, 0);
+  const back = sale.lines.reduce((n, l) => n + l.returnedQty, 0);
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-sm font-semibold text-ink">{t.sales.returnsOnSale}</h3>
+        {st.label && <Badge tone={st.tone}>{t.sales[st.label]}</Badge>}
+        <span className="ms-auto text-xs text-ink-3 tabular-nums">{f(t.cols.backOfSold, { back: number(back), sold: number(sold) })}</span>
+      </div>
+      {sale.returns.map((r) => (
+        <div key={r.id} className="rounded-2xl border border-line">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5 text-sm">
+            <bdi className="font-semibold text-ink">#{docNo("return", r.number)}</bdi>
+            <span className="text-ink-2">{dateTime(r.at)}</span>
+            <span className="text-ink-2">{r.employeeName}</span>
+            <span className="ms-auto font-semibold whitespace-nowrap tabular-nums text-danger">{money.format(-r.total)}</span>
+          </div>
+          <ul className="divide-y divide-line">
+            {r.lines.map((l) => (
+              <li key={l.saleLineId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
+                <span className="min-w-0 flex-1 basis-40 text-ink">{locale === "ar" ? l.nameAr : l.nameEn}</span>
+                <Badge tone={l.condition === "DAMAGED" ? "danger" : "ok"}>{l.condition === "DAMAGED" ? t.sales.damaged : t.sales.sellable}</Badge>
+                <span className="tabular-nums text-ink-2" dir="ltr">× {number(l.qty)}</span>
+                <span className="w-20 text-end tabular-nums text-ink-2">{money.format(l.amount)}</span>
+              </li>
+            ))}
+          </ul>
+          {r.reason && <p className="border-t border-line px-4 py-2 text-sm text-ink-2">{t.sales.reason}: {r.reason}</p>}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -151,16 +186,7 @@ export function SaleSheet({ saleId, onClose }: { saleId: string; onClose(): void
             ))}
           </div>
         </div>
-        {s.returns.length > 0 && (
-          <div>
-            <p className="mb-1 text-sm font-medium text-ink">{t.sales.returnsOnSale}</p>
-            {s.returns.map((r) => (
-              <p key={r.id} className="text-sm text-ink-2">
-                #{r.number} · {dateTime(r.at)} · {money.format(-r.total)}
-              </p>
-            ))}
-          </div>
-        )}
+        {s.returns.length > 0 && <ReturnsOnSale sale={s} />}
         <div className="flex flex-wrap gap-2 border-t border-line pt-4">
           {can("sell.reprint") && (
             <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => setView("copy")}>

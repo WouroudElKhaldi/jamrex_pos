@@ -36,16 +36,15 @@ export function stamp(iso: string | null | undefined): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** Every page of a cursor-paged list (export wants all rows, not just what is on screen). */
+/** Every page of a paged list (export wants all rows, not just what is on screen). */
 export async function fetchAllPages<T>(path: string, max = 50_000): Promise<T[]> {
   const out: T[] = [];
-  let cursor: string | null = null;
-  do {
-    const sep = path.includes("?") ? "&" : "?";
-    const page: Page<T> = await api.get<Page<T>>(`${path}${sep}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
-    out.push(...page.items);
-    cursor = page.nextCursor;
-  } while (cursor && out.length < max);
+  const sep = path.includes("?") ? "&" : "?";
+  for (let page = 1; out.length < max; page++) {
+    const res: Page<T> = await api.get<Page<T>>(`${path}${sep}limit=100&page=${page}`);
+    out.push(...res.items);
+    if (res.items.length < 100) break;
+  }
   return out;
 }
 

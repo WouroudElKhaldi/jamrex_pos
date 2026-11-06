@@ -1,19 +1,20 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, ArrowRight, ClipboardList, PackagePlus } from "lucide-react";
-import { ADJUST_REASONS, type GoodsReceiptDto, type ItemDto, type LocationDto, type Page, type StockCountDto, type StockLevelDto, type StockMovementDto } from "@pos/shared";
+import { ADJUST_REASONS, type GoodsReceiptDto, type ItemDto, type LocationDto, type MovementsPageDto, type Page, type StockCountDto, type StockLevelDto, type StockMovementDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Button, Input } from "@/ui/controls";
-import { Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { DataTable, FilterBar, useClientList, useServerList, type Column, type Filter } from "@/ui/table";
 import { CountSheet } from "./CountSheet";
 import { ItemStockSheet } from "./ItemStockSheet";
 import { ReceiveSheet } from "./ReceiveSheet";
 import { ItemPicker, itemLabel, locationsQuery } from "./shared";
-import { useMajor, stamp } from "@/ui/export";
+import { fetchAllPages, useMajor, stamp } from "@/ui/export";
 
 /** milli-minor cost × units → minor units, rounded half away from zero */
 const costOf = (qty: number, unitCostMilli: number | null) => (unitCostMilli === null ? null : Math.round((qty * unitCostMilli) / 1000));
@@ -90,14 +91,6 @@ function PickThenAct({ title, locations, onClose }: { title: string; locations: 
       <div className="min-h-64">{loading ? <Spinner /> : <ItemPicker onPick={(i) => void choose(i)} autoFocus />}</div>
     </Sheet>
   );
-}
-
-function useMovements(kind: "ADJUST" | "TRANSFER", reason: string | null, range: { from: string; to: string }) {
-  const p = new URLSearchParams({ kind });
-  if (reason) p.set("reason", reason);
-  if (range.from) p.set("from", range.from);
-  if (range.to) p.set("to", range.to);
-  return useQuery({ queryKey: ["stock-movements", kind, reason, range.from, range.to], queryFn: () => api.get<StockMovementDto[]>(`/stock/movements?${p}`) });
 }
 
 // ───────────── goods received ─────────────
@@ -212,42 +205,81 @@ export function ReceiptsPage() {
 // ───────────── corrections & damaged ─────────────
 
 export function AdjustmentsPage() {
-  const { t, locale, number, dateTime } = useI18n();
+  const { t, locale, number, dateTime, pick } = useI18n();
   const { can } = useSession();
   const money = useMoney();
   const locations = useLocations();
   const locName = useLocName(locations);
-  const [reason, setReason] = useState<(typeof ADJUST_REASONS)[number] | null>(null);
-  const [range, setRange] = useState({ from: "", to: "" });
   const [adding, setAdding] = useState(false);
-  const moves = useMovements("ADJUST", reason, range);
-  const rows = moves.data ?? [];
-  const sums = useMemo(() => {
-    let added = 0, removed = 0, loss = 0;
-    for (const m of rows) {
-      if (m.qtyBase > 0) added += m.qtyBase;
-      else {
-        removed -= m.qtyBase;
-        loss += costOf(-m.qtyBase, m.unitCostMilli) ?? 0;
-      }
-    }
-    return { added, removed, loss };
-  }, [rows]);
+  const filters = useMemo<Filter<StockMovementDto>[]>(
+    () => [
+      { key: "item", label: t.stockPages.item, kind: "text" },
+      { key: "at", label: t.stockPages.date, kind: "date" },
+      { key: "reason", label: t.inventory.reason, kind: "select", options: ADJUST_REASONS.map((r) => ({ value: r, label: t.inventory.reasons[r] })) },
+      { key: "locationId", label: t.inventory.location, kind: "select", options: locations.map((l) => ({ value: l.id, label: pick(l) })) },
+      { key: "qty", label: t.inventory.qtyUnits, kind: "number" },
+      { key: "actor", label: t.stockPages.by, kind: "text" },
+      { key: "note", label: t.stockPages.note, kind: "text" },
+    ],
+    [t, locations, pick],
+  );
+  const { list, data, query } = useServerList<StockMovementDto, MovementsPageDto>({ key: "stock-movements", path: "/stock/movements?kind=ADJUST", filters });
 
   const exMajor = useMajor();
-  const exportRows = () => [
-    [t.stockPages.date, t.products.code, t.stockPages.item, t.inventory.reason, t.inventory.qtyUnits, t.inventory.location, t.stockPages.value, t.stockPages.by, t.stockPages.note],
-    ...rows.map((m) => [
-      stamp(m.at),
-      m.item.code,
-      itemLabel(m.item, locale),
-      t.inventory.reasons[m.reason as (typeof ADJUST_REASONS)[number]] ?? m.reason,
-      m.qtyBase,
-      locName(m.locationId),
-      exMajor(costOf(Math.abs(m.qtyBase), m.unitCostMilli)),
-      m.actorName,
-      m.note,
-    ]),
+  const exportRows = async () => {
+    const rows = await fetchAllPages<StockMovementDto>(`/stock/movements?kind=ADJUST&${query()}`);
+    return [
+      [t.stockPages.date, t.products.code, t.stockPages.item, t.inventory.reason, t.inventory.qtyUnits, t.inventory.location, t.stockPages.value, t.stockPages.by, t.stockPages.note],
+      ...rows.map((m) => [
+        stamp(m.at),
+        m.item.code,
+        itemLabel(m.item, locale),
+        t.inventory.reasons[m.reason as (typeof ADJUST_REASONS)[number]] ?? m.reason,
+        m.qtyBase,
+        locName(m.locationId),
+        exMajor(costOf(Math.abs(m.qtyBase), m.unitCostMilli)),
+        m.actorName,
+        m.note,
+      ]),
+    ];
+  };
+
+  const columns: Column<StockMovementDto>[] = [
+    {
+      key: "item",
+      header: t.stockPages.item,
+      primary: true,
+      cell: (m) => (
+        <>
+          <p className="font-medium text-ink">{itemLabel(m.item, locale)}</p>
+          {m.note && <p className="text-xs font-normal text-ink-3">{m.note}</p>}
+        </>
+      ),
+    },
+    { key: "at", header: t.stockPages.date, cell: (m) => <span className="whitespace-nowrap">{dateTime(m.at)}</span> },
+    { key: "location", header: t.inventory.location, cell: (m) => locName(m.locationId) },
+    {
+      key: "reason",
+      header: t.inventory.reason,
+      cell: (m) => (
+        <Badge tone={m.reason === "damaged" || m.reason === "expired" ? "danger" : m.reason === "count" ? "brand" : "neutral"}>
+          {t.inventory.reasons[m.reason as (typeof ADJUST_REASONS)[number]] ?? m.reason}
+        </Badge>
+      ),
+    },
+    {
+      key: "qty",
+      header: t.inventory.qtyUnits,
+      align: "end",
+      cell: (m) => (
+        <span className={cn("font-semibold tabular-nums", m.qtyBase < 0 ? "text-danger" : "text-ok")} dir="ltr">
+          {m.qtyBase > 0 ? "+" : ""}
+          {number(m.qtyBase)}
+        </span>
+      ),
+    },
+    { key: "value", header: t.stockPages.value, align: "end", cell: (m) => <span className="whitespace-nowrap tabular-nums">{money.format(costOf(m.qtyBase, m.unitCostMilli))}</span> },
+    { key: "by", header: t.stockPages.by, cell: (m) => m.actorName },
   ];
 
   return (
@@ -257,60 +289,14 @@ export function AdjustmentsPage() {
         subtitle={t.stockPages.adjSubtitle}
         actions={can("stock.adjust") && <Button icon={<ClipboardList className="size-4" />} onClick={() => setAdding(true)}>{t.stockPages.newAdjust}</Button>}
       />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Chips<(typeof ADJUST_REASONS)[number]> value={reason} onChange={setReason} options={[{ key: null, label: t.stockPages.allReasons }, ...ADJUST_REASONS.map((r) => ({ key: r, label: t.inventory.reasons[r] }))]} />
-        <DateRange {...range} onChange={setRange} />
+      <FilterBar list={list} />
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tile label={t.stockPages.movesCount} value={number(list.total)} />
+        <Tile label={t.stockPages.unitsIn} value={number(data?.unitsIn ?? 0)} tone="ok" />
+        <Tile label={t.stockPages.unitsOut} value={number(data?.unitsOut ?? 0)} tone="danger" />
+        <Tile label={t.stockPages.lossValue} value={money.format(Math.round((data?.lossMilli ?? 0) / 1000))} tone="danger" />
       </div>
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Tile label={t.stockPages.movesCount} value={number(rows.length)} />
-        <Tile label={t.stockPages.unitsIn} value={number(sums.added)} tone="ok" />
-        <Tile label={t.stockPages.unitsOut} value={number(sums.removed)} tone="danger" />
-        <Tile label={t.stockPages.lossValue} value={money.format(sums.loss)} tone="danger" />
-      </div>
-      {moves.isPending ? (
-        <Spinner />
-      ) : rows.length === 0 ? (
-        <EmptyState icon={<ClipboardList className="size-6" />} title={t.stockPages.noMoves} />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-2 text-xs text-ink-3">
-              <tr>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.date}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.item}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.inventory.location}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.inventory.reason}</th>
-                <th className="px-4 py-3 text-end font-medium">{t.inventory.qtyUnits}</th>
-                <th className="px-4 py-3 text-end font-medium">{t.stockPages.value}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.by}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.map((m) => (
-                <tr key={m.id}>
-                  <td className="px-4 py-3 whitespace-nowrap text-ink-2">{dateTime(m.at)}</td>
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-ink">{itemLabel(m.item, locale)}</p>
-                    {m.note && <p className="text-xs text-ink-3">{m.note}</p>}
-                  </td>
-                  <td className="px-4 py-3 text-ink-2">{locName(m.locationId)}</td>
-                  <td className="px-4 py-3">
-                    <Badge tone={m.reason === "damaged" || m.reason === "expired" ? "danger" : m.reason === "count" ? "brand" : "neutral"}>
-                      {t.inventory.reasons[m.reason as (typeof ADJUST_REASONS)[number]] ?? m.reason}
-                    </Badge>
-                  </td>
-                  <td className={cn("px-4 py-3 text-end font-semibold tabular-nums", m.qtyBase < 0 ? "text-danger" : "text-ok")} dir="ltr">
-                    {m.qtyBase > 0 ? "+" : ""}
-                    {number(m.qtyBase)}
-                  </td>
-                  <td className="px-4 py-3 text-end tabular-nums text-ink-2">{money.format(costOf(m.qtyBase, m.unitCostMilli))}</td>
-                  <td className="px-4 py-3 text-ink-2">{m.actorName}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+      <DataTable list={list} columns={columns} rowKey={(m) => m.id} emptyIcon={<ClipboardList className="size-6" />} empty={t.stockPages.noMoves} />
       {adding && <PickThenAct title={t.stockPages.pickToAdjust} locations={locations} onClose={() => setAdding(false)} />}
     </>
   );
@@ -318,19 +304,31 @@ export function AdjustmentsPage() {
 
 // ───────────── transfers ─────────────
 
+const TRANSFERS_SHOWN = 1000;
+
+interface Transfer {
+  key: string;
+  at: string;
+  item: StockMovementDto["item"];
+  qty: number;
+  from?: string;
+  to?: string;
+  by: string;
+  note: string;
+}
+
 export function TransfersPage() {
-  const { t, locale, number, dateTime } = useI18n();
+  const { t, f, locale, number, dateTime, pick } = useI18n();
   const { can } = useSession();
   const locations = useLocations();
   const locName = useLocName(locations);
-  const [range, setRange] = useState({ from: "", to: "" });
   const [adding, setAdding] = useState(false);
-  const moves = useMovements("TRANSFER", null, range);
+  const moves = useQuery({ queryKey: ["stock-movements", "transfers"], queryFn: () => api.get<MovementsPageDto>(`/stock/movements?kind=TRANSFER&limit=${TRANSFERS_SHOWN}`) });
 
   // a transfer is two moves sharing a group: the minus leaves, the plus arrives
-  const transfers = useMemo(() => {
+  const transfers = useMemo<Transfer[]>(() => {
     const groups = new Map<string, StockMovementDto[]>();
-    for (const m of moves.data ?? []) {
+    for (const m of moves.data?.items ?? []) {
       const key = m.groupId ?? m.id;
       groups.set(key, [...(groups.get(key) ?? []), m]);
     }
@@ -342,9 +340,50 @@ export function TransfersPage() {
     });
   }, [moves.data]);
 
+  const filters = useMemo<Filter<Transfer>[]>(() => {
+    const places = locations.map((l) => ({ value: l.id, label: pick(l) }));
+    return [
+      { key: "q", label: t.stockPages.item, kind: "text", get: (x) => `${itemLabel(x.item, locale)} ${x.item.code} ${x.note}` },
+      { key: "at", label: t.stockPages.date, kind: "date", params: ["atFrom", "atTo"], get: (x) => x.at.slice(0, 10) },
+      { key: "from", label: t.inventory.from, kind: "select", options: places, get: (x) => x.from },
+      { key: "to", label: t.inventory.to, kind: "select", options: places, get: (x) => x.to },
+      { key: "qty", label: t.inventory.qtyUnits, kind: "number", get: (x) => x.qty },
+      { key: "by", label: t.stockPages.by, kind: "select", get: (x) => x.by },
+    ];
+  }, [t, locale, locations, pick]);
+  const { list, filtered } = useClientList<Transfer>({ rows: transfers, filters, loading: moves.isPending, error: moves.error, retry: () => void moves.refetch() });
+
   const exportRows = () => [
     [t.stockPages.date, t.products.code, t.stockPages.item, t.inventory.qtyUnits, t.inventory.from, t.inventory.to, t.stockPages.by, t.stockPages.note],
-    ...transfers.map((x) => [stamp(x.at), x.item.code, itemLabel(x.item, locale), x.qty, x.from ? locName(x.from) : "", x.to ? locName(x.to) : "", x.by, x.note]),
+    ...filtered.map((x) => [stamp(x.at), x.item.code, itemLabel(x.item, locale), x.qty, x.from ? locName(x.from) : "", x.to ? locName(x.to) : "", x.by, x.note]),
+  ];
+
+  const columns: Column<Transfer>[] = [
+    {
+      key: "item",
+      header: t.stockPages.item,
+      primary: true,
+      cell: (x) => (
+        <>
+          <p className="font-medium text-ink">{itemLabel(x.item, locale)}</p>
+          {x.note && <p className="text-xs font-normal text-ink-3">{x.note}</p>}
+        </>
+      ),
+    },
+    { key: "at", header: t.stockPages.date, cell: (x) => <span className="whitespace-nowrap">{dateTime(x.at)}</span> },
+    {
+      key: "route",
+      header: t.stockPages.route,
+      cell: (x) => (
+        <span className="inline-flex items-center gap-2 text-ink-2">
+          {x.from ? locName(x.from) : "—"}
+          <ArrowRight className="size-3.5 text-ink-3 rtl:-scale-x-100" aria-hidden />
+          <span className="text-ink">{x.to ? locName(x.to) : "—"}</span>
+        </span>
+      ),
+    },
+    { key: "qty", header: t.inventory.qtyUnits, align: "end", cell: (x) => <span className="font-semibold tabular-nums text-ink">{number(x.qty)}</span> },
+    { key: "by", header: t.stockPages.by, cell: (x) => x.by },
   ];
 
   return (
@@ -354,48 +393,9 @@ export function TransfersPage() {
         subtitle={t.stockPages.trSubtitle}
         actions={can("stock.transfer") && <Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setAdding(true)}>{t.stockPages.newTransfer}</Button>}
       />
-      <div className="mb-4 flex justify-end">
-        <DateRange {...range} onChange={setRange} />
-      </div>
-      {moves.isPending ? (
-        <Spinner />
-      ) : transfers.length === 0 ? (
-        <EmptyState icon={<ArrowLeftRight className="size-6" />} title={t.stockPages.noMoves} />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-2 text-xs text-ink-3">
-              <tr>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.date}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.item}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.route}</th>
-                <th className="px-4 py-3 text-end font-medium">{t.inventory.qtyUnits}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.by}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {transfers.map((x) => (
-                <tr key={x.key}>
-                  <td className="px-4 py-3 whitespace-nowrap text-ink-2">{dateTime(x.at)}</td>
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-ink">{itemLabel(x.item, locale)}</p>
-                    {x.note && <p className="text-xs text-ink-3">{x.note}</p>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-2 text-ink-2">
-                      {x.from ? locName(x.from) : "—"}
-                      <ArrowRight className="size-3.5 text-ink-3 rtl:-scale-x-100" aria-hidden />
-                      <span className="text-ink">{x.to ? locName(x.to) : "—"}</span>
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-end font-semibold tabular-nums text-ink">{number(x.qty)}</td>
-                  <td className="px-4 py-3 text-ink-2">{x.by}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+      {(moves.data?.total ?? 0) > TRANSFERS_SHOWN && <div className="mb-4"><Alert tone="warn">{f(t.table.capped, { n: TRANSFERS_SHOWN })}</Alert></div>}
+      <FilterBar list={list} />
+      <DataTable list={list} columns={columns} rowKey={(x) => x.key} emptyIcon={<ArrowLeftRight className="size-6" />} empty={t.stockPages.noMoves} />
       {adding && <PickThenAct title={t.stockPages.pickToTransfer} locations={locations} onClose={() => setAdding(false)} />}
     </>
   );

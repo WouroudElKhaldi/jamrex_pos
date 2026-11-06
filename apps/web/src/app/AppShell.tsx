@@ -178,7 +178,7 @@ export function AppShell() {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 lg:px-8 animate-in">
+        <main className="w-full min-w-0 flex-1 px-3 py-4 sm:px-4 lg:px-5 animate-in">
           <Outlet />
         </main>
       </div>
