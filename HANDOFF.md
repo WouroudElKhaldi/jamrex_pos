@@ -17,7 +17,7 @@ Read in this order: `POS-BRIEF.md` (the original brief, may sit outside the repo
 - **Never modify the e-commerce project** `C:\Users\wouro\Desktop\projects\jamrex_akkar` (read-only: schema, data, code). Catalogue import is one-way via `pg_dump`, re-runnable. Stock is never synced.
 - Never print secret values from `.env` or config files.
 - Never reset the dev database without asking the owner first.
-- Commit as `wouroudelkhaldi`; commit messages end with the `Co-Authored-By` line the session gives you.
+- Commit only as `wouroudelkhaldi <wouroudelkhaldi@gmail.com>`. No Co-Authored-By, "Generated with" or any AI mention in commits, PRs or files. Small commits: one per page, API module or migration.
 - Nothing in the UI should look machine-generated: no sparkles or magic icons, no glowing blobs, no emoji. Plain, professional shop software.
 - The sidebar is always on screen: full menu from 768px up, an icon strip below that. No drawer.
 - Code: very clean, solid architecture, maximum security (deny-by-default guards, audit in the same transaction, least-privilege DB role).

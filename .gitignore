@@ -8,3 +8,6 @@ dev/data/
 backups/
 deploy/.env
 *.log
+
+# local editor and tool settings
+.claude/
