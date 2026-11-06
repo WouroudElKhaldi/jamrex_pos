@@ -144,7 +144,7 @@ export function PurchaseOrderPage() {
                 <span className="text-ink-3">{t.purchaseOrders.deliveries}:</span>
                 {o.receipts.map((r) => (
                   <Link key={r.id} to={`/purchases?number=${r.number}`} className="rounded-lg bg-canvas px-2 py-0.5 tabular-nums text-ink hover:text-brand">
-                    #{docNo("purchase", r.number)} · {day(r.at)} · {money.format(r.total)}
+                    <bdi>#{docNo("purchase", r.number)}</bdi> · <bdi>{day(r.at)}</bdi> · <bdi>{money.format(r.total)}</bdi>
                   </Link>
                 ))}
               </div>

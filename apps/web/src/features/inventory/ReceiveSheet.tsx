@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import type { GoodsReceiptDto, ItemDto, LocationDto, PurchaseOrderDto, ScanResultDto } from "@pos/shared";
 import { api } from "@/lib/api";
+import { useDocuments } from "@/lib/documents";
 import { useErrorText } from "@/lib/errors";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
@@ -41,6 +42,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
   const toast = useToast();
   const qc = useQueryClient();
   const money = useMoney();
+  const { docNo } = useDocuments();
   const back = locations.find((l) => l.kind === "BACKROOM") ?? locations[0];
   const canSeeSuppliers = can("suppliers.manage") || can("supplier.pay") || purchase;
   const suppliers = useQuery({ ...activeSuppliersQuery, enabled: canSeeSuppliers });
@@ -133,7 +135,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
       open
       wide
       onClose={onClose}
-      title={order ? t.purchaseOrders.receiveTitle.replace("{n}", String(order.number)) : purchase ? t.purchases.add : t.inventory.receiveTitle}
+      title={order ? f(t.purchaseOrders.receiveTitle, { n: docNo("purchaseOrder", order.number) }) : purchase ? t.purchases.add : t.inventory.receiveTitle}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
