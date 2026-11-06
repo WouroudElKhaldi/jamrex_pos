@@ -139,7 +139,7 @@ export function useNav(): NavSection[] {
       items: [
         { to: "/purchases", label: m.purchases, icon: <ShoppingBag className={i} />, anyOf: ["stock.view", "suppliers.manage", "supplier.pay"] },
         { to: "/payables", label: m.payables, icon: <Wallet className={i} />, anyOf: ["suppliers.manage", "supplier.pay"] },
-        { to: "/purchase-orders", label: m.purchaseOrders, icon: <ClipboardList className={i} />, soon: 2 },
+        { to: "/purchase-orders", label: m.purchaseOrders, icon: <ClipboardList className={i} />, anyOf: ["po.create", "po.approve", "stock.receive", "suppliers.manage"] },
         { to: "/purchase-returns", label: m.purchaseReturns, icon: <RotateCcw className={i} />, anyOf: ["supplier.return", "stock.view", "suppliers.manage", "supplier.pay"] },
       ],
     },

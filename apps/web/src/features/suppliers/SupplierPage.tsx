@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Banknote, Pencil, Phone, ShoppingBag } from "lucide-react";
+import { ArrowRight, Banknote, ClipboardList, Pencil, Phone, ShoppingBag } from "lucide-react";
 import type { CashPlaceDto, ShiftDto, SupplierDto, SupplierStatementLineDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -23,6 +23,7 @@ export function SupplierPage() {
   const { id = "" } = useParams();
   const { t, dateTime } = useI18n();
   const { can, me } = useSession();
+  const navigate = useNavigate();
   const money = useMoney();
   const major = useMajor();
   const detail = useQuery({ queryKey: ["suppliers", "detail", id], queryFn: () => api.get<SupplierDto>(`/suppliers/${id}`) });
@@ -68,6 +69,7 @@ export function SupplierPage() {
           <div className="mt-4 flex flex-wrap gap-2">
             {can("supplier.pay") && <Button icon={<Banknote className="size-4" />} onClick={() => setSheet("pay")} disabled={!places.data || !money.ready}>{t.suppliers.pay}</Button>}
             {can("stock.receive") && s.active && <Button variant="secondary" icon={<ShoppingBag className="size-4" />} onClick={() => setSheet("buy")}>{t.purchases.add}</Button>}
+            {can("po.create") && s.active && <Button variant="secondary" icon={<ClipboardList className="size-4" />} onClick={() => navigate(`/purchase-orders?new=1&supplier=${s.id}`)}>{t.purchaseOrders.order}</Button>}
             {s.phone && <a href={`tel:${s.phone}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-line px-4 text-sm font-medium text-ink hover:bg-surface-2"><Phone className="size-4" />{t.customers.call}</a>}
             {can("supplier.pay") && empty && <Button variant="secondary" onClick={() => setSheet("opening")}>{t.suppliers.opening}</Button>}
             {can("supplier.pay") && <Button variant="secondary" onClick={() => setSheet("adjust")}>{t.suppliers.adjust}</Button>}
