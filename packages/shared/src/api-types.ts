@@ -361,6 +361,7 @@ export interface MoneyReportDto {
 // ───────────── Sales ─────────────
 
 export interface SaleLineDto {
+  id: string;
   itemId: string;
   packId: string;
   nameAr: string;
@@ -370,6 +371,10 @@ export interface SaleLineDto {
   unitPrice: number;
   discountBp: number;
   lineTotal: number;
+  /** packs of this line already brought back */
+  returnedQty: number;
+  /** value already refunded for this line, base minor units */
+  returnedAmount: number;
 }
 
 export interface SaleDto {
@@ -389,6 +394,22 @@ export interface SaleDto {
   roundingMilli: number;
   approvedBy: string | null;
   voided: { reason: string; actorName: string; at: string } | null;
+  returns: { id: string; number: number; total: number; at: string }[];
+}
+
+export interface SaleReturnDto {
+  id: string;
+  number: number;
+  saleId: string;
+  saleNumber: number;
+  at: string;
+  employeeName: string;
+  reason: string;
+  total: number;
+  refund: Record<string, number>;
+  rates: Record<string, number>;
+  roundingMilli: number;
+  lines: { saleLineId: string; nameAr: string; nameEn: string; qty: number; amount: number; condition: "SELLABLE" | "DAMAGED" }[];
 }
 
 export interface HeldSaleDto {
@@ -404,4 +425,36 @@ export interface TillStateDto {
   shift: { id: string; number: number; cashPlaceId: string } | null;
   rates: Record<string, number>;
   rateConfirmedToday: boolean;
+}
+
+// ───────────── Day report (Z-report) ─────────────
+
+export interface DayReportDto {
+  date: string;
+  branchId: string;
+  sales: {
+    count: number;
+    /** before discounts */
+    gross: number;
+    discounts: number;
+    /** what customers paid for completed (not voided) sales */
+    total: number;
+    voids: { count: number; total: number };
+    returns: { count: number; total: number };
+    /** total − returns */
+    net: number;
+    /** net minus the frozen cost of what left (lines without a cost are listed apart) */
+    grossMargin: number;
+    linesWithoutCost: number;
+    averageBasket: number;
+  };
+  /** per currency, minor units of that currency, from the cash ledger of drawers and the safe */
+  cash: Record<string, { sales: number; change: number; refunds: number; expenses: number; otherIncome: number; transfers: number; differences: number; net: number }>;
+  /** rounding kept (+) / given away (−) over the day, milli base minor units */
+  roundingMilli: number;
+  expenses: { count: number; byCurrency: Record<string, number> };
+  shifts: { id: string; number: number; employeeName: string; cashPlaceId: string; status: "OPEN" | "CLOSED"; openedAt: string; closedAt: string | null; variance: Record<string, number> | null }[];
+  topItems: { itemId: string; nameAr: string; nameEn: string; qtyBase: number; amount: number }[];
+  /** sales per hour of the day (store time), for the busiest-hours chart */
+  byHour: { hour: number; count: number; total: number }[];
 }
