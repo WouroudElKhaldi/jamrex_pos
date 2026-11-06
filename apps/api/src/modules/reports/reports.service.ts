@@ -1,10 +1,11 @@
 import { Injectable } from "@nestjs/common";
-import type { DayReportDto, ItemSalesReportDto, ItemSalesRowDto, ReportRangeQuery, StockHistoryRowDto } from "@pos/shared";
+import type { DayReportDto, ItemSalesReportDto, ItemSalesRowDto, MarginMonthDto, ReportRangeQuery, StockHistoryRowDto } from "@pos/shared";
 import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService } from "../../core/prisma/prisma.service";
 import { categoryFamily } from "../catalogue/catalogue.repo";
 import { dayAfter, dayStart } from "../cash/cash.service";
+import { localDay } from "../rates/rates.service";
 
 /** Hour of the day in the store's time zone. */
 const localHour = (d: Date, timeZone = process.env.TZ || "Asia/Beirut") => Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(d));
@@ -148,6 +149,40 @@ export class ReportsService {
    * Sales per item over a period: what sold (voided receipts excluded), what came back (by the day
    * it came back), and the net. Cost and margin only for people allowed to see margins.
    */
+  /** Twelve months of gross profit. Sales are what customers paid, so cart discounts are already in. */
+  async margin(year: number): Promise<MarginMonthDto[]> {
+    const branchId = this.branch();
+    const range = { gte: dayStart(`${year}-01-01`), lt: dayAfter(`${year}-12-31`) };
+    const sales = await this.db.sale.findMany({ where: { branchId, at: range, voids: { none: {} } }, select: { at: true, total: true, lines: { select: { qty: true, qtyBase: true, unitCostMilli: true } } } });
+    const returns = await this.db.saleReturn.findMany({ where: { branchId, at: range }, select: { at: true, total: true, lines: { select: { saleLineId: true, qty: true, qtyBase: true } } } });
+    const costs = new Map(
+      (await this.db.saleLine.findMany({ where: { id: { in: returns.flatMap((r) => r.lines.map((l) => l.saleLineId)) } }, select: { id: true, unitCostMilli: true } })).map((l) => [l.id, l.unitCostMilli]),
+    );
+    const months = new Map<string, { sales: number; returns: number; costMilli: number; missingCost: number }>();
+    for (let m = 1; m <= 12; m++) months.set(`${year}-${String(m).padStart(2, "0")}`, { sales: 0, returns: 0, costMilli: 0, missingCost: 0 });
+    const at = (d: Date) => months.get(localDay(d).slice(0, 7));
+    for (const s of sales) {
+      const m = at(s.at);
+      if (!m) continue;
+      m.sales += s.total;
+      for (const l of s.lines) {
+        if (l.unitCostMilli === null) m.missingCost++;
+        else m.costMilli += l.unitCostMilli * l.qty * l.qtyBase;
+      }
+    }
+    for (const r of returns) {
+      const m = at(r.at);
+      if (!m) continue;
+      m.returns += r.total;
+      for (const l of r.lines) m.costMilli -= (costs.get(l.saleLineId) ?? 0) * l.qty * l.qtyBase;
+    }
+    return [...months].map(([month, m]) => {
+      const net = m.sales - m.returns;
+      const cost = Math.round(m.costMilli / 1000);
+      return { month, sales: m.sales, returns: m.returns, net, cost, margin: net - cost, missingCost: m.missingCost };
+    });
+  }
+
   async items(q: ReportRangeQuery): Promise<ItemSalesReportDto> {
     const branchId = this.branch();
     const showsMargin = !!RequestContextStore.get().permissions?.["reports.margin"];

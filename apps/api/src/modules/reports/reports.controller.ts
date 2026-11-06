@@ -1,5 +1,5 @@
 import { Controller, Get } from "@nestjs/common";
-import { isoDay, reportRangeQuery, type DayReportDto, type ItemSalesReportDto, type ReportRangeQuery, type StockHistoryRowDto } from "@pos/shared";
+import { isoDay, marginQuery, reportRangeQuery, type MarginMonthDto, type MarginQuery, type DayReportDto, type ItemSalesReportDto, type ReportRangeQuery, type StockHistoryRowDto } from "@pos/shared";
 import { z } from "zod";
 import { ZQuery } from "../../core/http/zod.pipe";
 import { RequirePermission } from "../auth/decorators";
@@ -16,6 +16,13 @@ export class ReportsController {
   @Get("day")
   day(@ZQuery(dayQuery) q: z.infer<typeof dayQuery>): Promise<DayReportDto> {
     return this.reports.day(q.date);
+  }
+
+  /** Gross profit for each month of a year. */
+  @RequirePermission("reports.margin")
+  @Get("margin")
+  margin(@ZQuery(marginQuery) q: MarginQuery): Promise<MarginMonthDto[]> {
+    return this.reports.margin(q.year);
   }
 
   /** Sales per item over a period (also feeds the best sellers page). */
