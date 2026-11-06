@@ -153,17 +153,18 @@ The list conversion is tested: API and real Chrome (paging, per-page, filters, s
 
 Owner's open requests, in this order:
 
-1. **Move the remaining lists onto `DataTable` + `FilterBar`** (every table or list needs filters on any column, pages, per-page): `ReceiptsPage`, `CountsPage`, `CashPage`, `PaymentsPage`, `IncomePage`, `TransfersPage` (finance), `StatementPage`, `AccountsPage`, finance `CategoriesPage`, `StaffPage`, roles, `VansPage`, `LocationsPage`, branches, currencies, `LookupPages`, `CategoriesPage`, `ReceivablesPage`, `BestSellersPage`, `SalesByItemPage`, `StockHistoryPage`, `DayReportPage`, `MarginPage`, customer statement. Lists capped by the server (expenses 500, income 500, transfers 1000, shifts 50) must either page on the server or show `t.table.capped`.
-2. **Finish the missing pages, built on `DataTable`:** `/quotations` (sales.quote), `/invoices` (sales.invoice), `/suppliers` (suppliers.manage; payable ledger append-only, statement, pay with supplier.pay from a cash place), `/purchases`, `/purchase-orders` (po.create, po.approve), `/purchase-returns`, `/price-lists` (pricelists.manage), `/discounts`, `/coupons` (promotions.manage). Real pages, no shells. New money or stock tables need the append-only trigger and REVOKE. Also sales by location/van from the friend's project. Prefix kinds for these already exist.
-3. **ALL pages very responsive.** Sweep every route at 360, 768, 1024, 1920, Arabic and English, checking `scrollWidth` and looking at screenshots. Sheets, forms and the till too.
-4. **After all pages: better design.** More active elements, better animations, smoother moves between pages and sections, smoother opening of tables, pop-ups, sheets, sidebar groups. Keep it plain and professional (no sparkles, no glow). Respect `prefers-reduced-motion`.
+Done: **every list is on `FilterBar` + pages + per-page.** Goods received and stocktakes now page on the server (`receiptsQuery`/`countsQuery`, `{items,total}`); shifts, expenses, income and transfers are client lists showing `t.table.capped` when the server cap (50/500/500/1000) is hit; the rest (staff, roles, vans, trips, locations, branches, currencies, lookups, attributes, categories, sub-categories, receivables, customer statement, accounts, finance categories) filter and page in the browser. Cash statement, sales by item and stock history page on screen but print every filtered row. `MarginPage` (12 rows), `DayReportPage` (one-day summary) and `BestSellersPage` (top N) are left unpaged on purpose. Checked in the browser: goods received, stocktakes, staff.
+
+1. **Finish the missing pages, built on `DataTable`:** `/quotations` (sales.quote), `/invoices` (sales.invoice), `/suppliers` (suppliers.manage; payable ledger append-only, statement, pay with supplier.pay from a cash place), `/purchases`, `/purchase-orders` (po.create, po.approve), `/purchase-returns`, `/price-lists` (pricelists.manage), `/discounts`, `/coupons` (promotions.manage). Real pages, no shells. New money or stock tables need the append-only trigger and REVOKE. Also sales by location/van from the friend's project. Prefix kinds for these already exist.
+2. **ALL pages very responsive.** Sweep every route at 360, 768, 1024, 1920, Arabic and English, checking `scrollWidth` and looking at screenshots. Sheets, forms and the till too.
+3. **After all pages: better design.** More active elements, better animations, smoother moves between pages and sections, smoother opening of tables, pop-ups, sheets, sidebar groups. Keep it plain and professional (no sparkles, no glow). Respect `prefers-reduced-motion`.
 
 Then, on real devices:
 
-5. On real phones over https: install the app, turn notifications on, send a test, one van sale end to end. Push delivery is unverified. Print one receipt on the shop's thermal printer (ask for the model; Bluetooth Classic can't work from a website).
-6. Van tracking on a real phone: GPS accuracy, battery, screen stays on; ask whether 25 m / 60 s and trips-only tracking suit them.
-7. Test-print a label and scan it with a real scanner.
-8. Add cartons to imported items, receive opening stock, enter costs. Enter wholesale carton prices; grant `sell.wholesale_price` to the distributor's role.
+4. On real phones over https: install the app, turn notifications on, send a test, one van sale end to end. Push delivery is unverified. Print one receipt on the shop's thermal printer (ask for the model; Bluetooth Classic can't work from a website).
+5. Van tracking on a real phone: GPS accuracy, battery, screen stays on; ask whether 25 m / 60 s and trips-only tracking suit them.
+6. Test-print a label and scan it with a real scanner.
+7. Add cartons to imported items, receive opening stock, enter costs. Enter wholesale carton prices; grant `sell.wholesale_price` to the distributor's role.
 
 **Dev data to clean up.** Hadi has an OPEN shift on `TEST van drawer` (opened USD 5000, LBP 0; sales #18 and #19, return #6: close with USD about 5645, LBP 0). Test rows: sale #19 (tax 11%), brand Jamrex, unit Piece, attribute Material, sub-category Liquid. Rep returns are off, tax off, prefixes default. Never reset the dev database without asking.
 
