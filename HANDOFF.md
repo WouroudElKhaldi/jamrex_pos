@@ -71,17 +71,26 @@ Phase 1 so far:
   numbers stay numbers, dates as `YYYY-MM-DD HH:MM`, CSV guarded against formula injection). Paged lists export ALL rows via
   `fetchAllPages` (100 per request). Open to everyone who can see the page: the `reports.export` permission is no longer checked
   (left in the catalogue; remove it or reuse it later). Not on form-only pages (account, labels, business details).
+- Cartons (2026-11-06): the model already had them (Pack.qtyBase N, own retail price, SEALED vs LOOSE stock, receive by carton,
+  sell a carton from sealed stock). Added: on `/products` tick several items → "زيد كرتونة" sets one carton (name, pieces, price)
+  on all of them (`POST /api/items/cartons`, items.edit, price needs items.price; an existing pack of that size is updated; audited).
+  Carton prices show "= X a unit" in the item editor, the add-carton sheet and the till picker. Selling singles with no loose stock
+  now opens sealed cartons inside the sale (REPACK pair, refType "sale", so a void puts them back). Checked: 700 ml dish liquid ×4
+  scents got a 24-piece carton at $45; received 2 cartons (receipt #3), sold 1 single (sale #8) → 24 sealed + 23 loose.
+  Test receipt #3 was entered at $360/carton by mistake; corrected with a manual cost change to $1.50/unit (dev DB only).
+  Not built: a separate wholesale price for supermarkets/distributors (price lists are Phase 2; `PriceList` table exists).
 
 ## Git
 
 History was rewritten on 2026-11-06 at the owner's request: only `wouroudelkhaldi`, no co-author lines, small commits.
-Everything up to the export work is committed; the working tree is clean.
+Everything up to the carton work is committed; the working tree is clean.
 The owner's global `commit-msg` hook rejects any AI attribution in commit messages (and now runs correctly). Never bypass it.
 
 ## Next, in order
 
 1. Test-print a label and scan it with a real scanner.
-2. Receive opening stock and enter costs for the imported items (all at 0 stock, no cost).
+2. Add cartons to the imported items (tick + "زيد كرتونة"), then receive opening stock and enter costs (all at 0 stock, no cost).
+   If distributors need a cheaper carton price than the shop, build the wholesale price list next (Phase 2 item, owner's call).
 3. Margin by month report `/reports/margin` (still "soon" in the menu); can reuse `/reports/items` per month.
 4. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
 5. Phase 2: customers, suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
@@ -98,4 +107,6 @@ When a "soon" page gets built, remove its `soon` flag in `src/app/nav.tsx` and a
 - In Git Bash, set `MSYS_NO_PATHCONV=1` before passing `/route` arguments to scripts, or they turn into Windows paths.
 - After a Prisma schema change: stop the API, `npm run db:deploy -w @pos/api`, `npx prisma generate` in apps/api, start it again (Windows locks the engine file).
   Stopping the background `npm run dev` can leave the old `node dist/main` holding port 3101; kill it, or the new API never starts and old code keeps answering.
+- `npm run build -w @pos/shared` needs Node on PATH in Git Bash (`export PATH="/c/Program Files/nodejs:$PATH"`), or it silently
+  does nothing and the API answers 500 for new schemas. Restart the API after rebuilding shared; watch mode doesn't see it.
 - Never use window.alert / confirm / prompt in the web app (owner's rule): confirm inline or in a sheet.
