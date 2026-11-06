@@ -33,6 +33,7 @@ import { CashLedger } from "../cash/cash.ledger";
 import { dayAfter, dayStart } from "../cash/cash.service";
 import { CatalogueRepo, RETAIL_LIST } from "../catalogue/catalogue.repo";
 import { DiscountsService } from "../catalogue/discounts.service";
+import { CouponsService } from "../catalogue/coupons.service";
 import { DebtLedger } from "../customers/debt.ledger";
 import { PushService } from "../push/push.service";
 import { RatesService, localDay } from "../rates/rates.service";
@@ -55,6 +56,7 @@ export class SalesService {
     private readonly db: PrismaService,
     private readonly catalogue: CatalogueRepo,
     private readonly discounts: DiscountsService,
+    private readonly coupons: CouponsService,
     private readonly stock: StockLedger,
     private readonly cash: CashLedger,
     private readonly rates: RatesService,
@@ -108,6 +110,8 @@ export class SalesService {
       discount: s.discount,
       total: s.total,
       discountBp: s.discountBp,
+      couponCode: s.couponCode,
+      couponOff: s.couponOff,
       rates: asRecord(s.rates),
       tendered: asRecord(s.tendered),
       change: asRecord(s.change),
@@ -218,10 +222,13 @@ export class SalesService {
         const a = auto[i];
         return { ...l, discountBp: Math.max(l.discountBp, a?.discountBp ?? 0), discountId: a && a.discountBp >= l.discountBp ? a.id : null };
       });
-      const cart = priceCart(lines, input.discountBp);
-      // the cashier's limit covers only what they added on top of the automatic discounts
+      // a coupon comes off last; the cart must reach its minimum before it
+      const coupon = input.couponCode ? await this.coupons.resolve(input.couponCode, tx) : null;
+      const cart = priceCart(lines, input.discountBp, coupon);
+      if (coupon && cart.total + cart.couponOff < coupon.minTotal) throw new AppError("validation_failed", { couponCode: ["coupon_min_total"] });
+      // the cashier's limit covers only what they added on top of the automatic discounts (the coupon isn't theirs)
       const autoCart = priceCart(lines.map((l, i) => ({ ...l, discountBp: auto[i]?.discountBp ?? 0 })), 0);
-      const manualBp = manualDiscountBp(cart, autoCart);
+      const manualBp = manualDiscountBp({ discount: cart.discount - cart.couponOff }, autoCart);
       if (manualBp > 0 && !withinLimit(g["sell.discount"], manualBp)) throw new AppError("limit_exceeded", { discountBp: ["discount_over_limit"] });
       if (cart.total !== input.expectedTotal) throw new AppError("conflict", { _: ["price_changed"] });
 
@@ -262,6 +269,9 @@ export class SalesService {
           discount: cart.discount,
           total: cart.total,
           discountBp: input.discountBp,
+          couponId: coupon?.id ?? null,
+          couponCode: coupon?.code ?? null,
+          couponOff: cart.couponOff,
           rates,
           tendered,
           change: result.change,

@@ -38,6 +38,8 @@ export const saleInput = z
     expectedTotal: z.number().int().min(0),
     /** the quotation this sale takes up; it's marked accepted */
     quoteId: id.optional(),
+    /** a coupon the customer brought; the server checks it again */
+    couponCode: z.string().trim().min(1).max(24).optional(),
   })
   .refine((s) => Object.values(s.tendered).some((n) => n > 0) || s.expectedTotal === 0 || s.creditAmount >= s.expectedTotal, { message: "nothing_tendered", path: ["tendered"] })
   .refine((s) => s.creditAmount === 0 || !!s.customerId, { message: "credit_needs_customer", path: ["customerId"] })

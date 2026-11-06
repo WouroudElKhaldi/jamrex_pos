@@ -510,6 +510,9 @@ export interface SaleDto {
   discount: number;
   total: number;
   discountBp: number;
+  /** the coupon used, and what it took off (part of `discount`) */
+  couponCode: string | null;
+  couponOff: number;
   rates: Record<string, number>;
   tendered: Record<string, number>;
   change: Record<string, number>;

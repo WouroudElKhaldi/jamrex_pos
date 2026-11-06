@@ -26,3 +26,16 @@ test("the cashier's limit only sees what they add on top of automatic discounts"
   // 5% more on a $9.00 total after the automatic 10%
   assert.equal(manualDiscountBp(priceCart(lines, 500), auto), 500);
 });
+
+test("a coupon comes off last, is shared over the lines and never goes below zero", () => {
+  const lines = [{ unitPrice: 1000, qty: 1, discountBp: 0 }, { unitPrice: 3000, qty: 1, discountBp: 0 }];
+  // 10% cart discount, then 10% coupon on the $36.00 left
+  const c = priceCart(lines, 1000, { kind: "percent", value: 1000 });
+  assert.equal(c.couponOff, 360);
+  assert.equal(c.total, 3240);
+  assert.equal(c.lines.reduce((s, l) => s + l.lineTotal, 0), c.total);
+  // a $50 coupon on a $40 cart takes it to zero, not below
+  const big = priceCart(lines, 0, { kind: "amount", value: 5000 });
+  assert.equal(big.total, 0);
+  assert.equal(big.couponOff, 4000);
+});

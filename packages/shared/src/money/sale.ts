@@ -25,8 +25,22 @@ export interface PricedLine {
 export interface PricedCart {
   lines: PricedLine[];
   subtotal: number;
+  /** every discount, the coupon's included */
   discount: number;
+  /** what the coupon took off (part of `discount`) */
+  couponOff: number;
   total: number;
+}
+
+/** A coupon's value: a % (basis points) or a fixed amount (base minor units). */
+export interface CouponOff {
+  kind: "percent" | "amount";
+  value: number;
+}
+
+/** What a coupon takes off a cart that comes to `net`: never more than the cart. */
+export function couponAmount(c: CouponOff, net: number): number {
+  return Math.max(0, c.kind === "percent" ? applyBp(net, Math.min(c.value, 10_000)) : Math.min(c.value, net));
 }
 
 /** amount × bp / 10000, rounded half up, exactly. */
@@ -34,14 +48,17 @@ export function applyBp(amount: number, bp: number): number {
   return Number((BigInt(amount) * BigInt(bp) * 2n + 10_000n) / 20_000n);
 }
 
-export function priceCart(lines: readonly CartLineIn[], cartDiscountBp: number): PricedCart {
+/** The coupon comes off last, after line and cart discounts, and is shared over the lines like the cart discount. */
+export function priceCart(lines: readonly CartLineIn[], cartDiscountBp: number, coupon: CouponOff | null = null): PricedCart {
   const step1 = lines.map((l) => {
     const gross = l.unitPrice * l.qty;
     const lineDiscount = applyBp(gross, l.discountBp);
     return { gross, lineDiscount, net: gross - lineDiscount };
   });
   const sumNet = step1.reduce((s, l) => s + l.net, 0);
-  const cartDiscount = applyBp(sumNet, cartDiscountBp);
+  const bpOff = applyBp(sumNet, cartDiscountBp);
+  const couponOff = coupon ? couponAmount(coupon, sumNet - bpOff) : 0;
+  const cartDiscount = bpOff + couponOff;
 
   // spread the cart discount over the lines in proportion to their net, largest remainder first,
   // so each line's total is exact and the lines sum to the sale total to the cent
@@ -61,7 +78,7 @@ export function priceCart(lines: readonly CartLineIn[], cartDiscountBp: number):
   const priced = step1.map((l, i) => ({ gross: l.gross, lineDiscount: l.lineDiscount, lineTotal: l.net - shares[i]!.floor }));
   const subtotal = step1.reduce((s, l) => s + l.gross, 0);
   const discount = step1.reduce((s, l) => s + l.lineDiscount, 0) + cartDiscount;
-  return { lines: priced, subtotal, discount, total: subtotal - discount };
+  return { lines: priced, subtotal, discount, couponOff, total: subtotal - discount };
 }
 
 /** The biggest discount on the sale, in basis points of the gross: what the cashier's limit is checked against. */
