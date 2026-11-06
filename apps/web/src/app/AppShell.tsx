@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { useNav } from "./nav";
-import { Building2, ChevronDown, LogOut, Moon, Sun, UserRound } from "lucide-react";
+import { Building2, ChevronDown, LogOut, Moon, Smartphone, Sun, UserRound } from "lucide-react";
+import { preferFullSystem } from "@/lib/pwa";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { useSession } from "./session";
@@ -131,6 +132,9 @@ function TopBar() {
       )}
 
       <div className="ms-auto flex items-center gap-1">
+        <NavLink to="/app" onClick={() => preferFullSystem(false)} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink md:hidden" aria-label={t.mobile.openApp} title={t.mobile.openApp}>
+          <Smartphone className="size-5" />
+        </NavLink>
         <button
           onClick={() => setLocale(locale === "ar" ? "en" : "ar")}
           className="rounded-lg px-3 py-2 text-sm font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink"

@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./styles.css";
 import "./app/theme";
@@ -43,6 +43,27 @@ import { TripPage } from "./features/vans/TripPage";
 import { VanMapPage } from "./features/vans/VanMapPage";
 import { VansPage } from "./features/vans/VansPage";
 import { TripPathPage } from "./features/vans/TripPathPage";
+import { CustomersPage } from "./features/customers/CustomersPage";
+import { CustomerPage } from "./features/customers/CustomerPage";
+import { ReceivablesPage } from "./features/customers/ReceivablesPage";
+import { AppLayout } from "./features/mobile/AppLayout";
+import { HomePage } from "./features/mobile/HomePage";
+import { AppSellPage } from "./features/mobile/AppSellPage";
+import { HistoryPage } from "./features/mobile/HistoryPage";
+import { MorePage } from "./features/mobile/MorePage";
+import { opensAsApp, registerApp } from "./lib/pwa";
+
+registerApp();
+
+/** Phones and the installed app land on the app screens; a computer lands on the dashboard. */
+function Landing() {
+  return opensAsApp() ? <Navigate to="/app" replace /> : <DashboardPage />;
+}
+
+/** The till needs a wide screen; a phone gets the same sale on the phone screens. */
+function Till() {
+  return opensAsApp() ? <Navigate to="/app/sell" replace /> : <SellPage />;
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -71,11 +92,28 @@ const router = createBrowserRouter([
         element: <AuthGate />,
         children: [
           // the till is full-screen: no sidebar
-          { path: "/sell", element: <RequirePermission anyOf={["sell"]}><SellPage /></RequirePermission> },
+          { path: "/sell", element: <RequirePermission anyOf={["sell"]}><Till /></RequirePermission> },
+          {
+            path: "/app",
+            element: <AppLayout />,
+            children: [
+              { index: true, element: <HomePage /> },
+              { path: "sell", element: <RequirePermission anyOf={["sell"]}><AppSellPage /></RequirePermission> },
+              { path: "history", element: <RequirePermission anyOf={["sales.view"]}><HistoryPage /></RequirePermission> },
+              { path: "customers", element: <RequirePermission anyOf={["customers.view"]}><CustomersPage /></RequirePermission> },
+              { path: "customers/:id", element: <RequirePermission anyOf={["customers.view"]}><CustomerPage /></RequirePermission> },
+              { path: "trip", element: <RequirePermission anyOf={["vans.track_self"]}><TripPage /></RequirePermission> },
+              { path: "map", element: <RequirePermission anyOf={["vans.view_map"]}><VanMapPage /></RequirePermission> },
+              { path: "more", element: <MorePage /> },
+            ],
+          },
           {
             element: <AppShell />,
             children: [
-              { index: true, element: <DashboardPage /> },
+              { index: true, element: <Landing /> },
+              { path: "/customers", element: <RequirePermission anyOf={["customers.view"]}><CustomersPage /></RequirePermission> },
+              { path: "/customers/:id", element: <RequirePermission anyOf={["customers.view"]}><CustomerPage /></RequirePermission> },
+              { path: "/reports/receivables", element: <RequirePermission anyOf={["customers.view"]}><ReceivablesPage /></RequirePermission> },
               { path: "/staff", element: <RequirePermission anyOf={["staff.view"]}><StaffPage /></RequirePermission> },
               { path: "/roles", element: <RequirePermission anyOf={["staff.view", "roles.manage"]}><RolesPage /></RequirePermission> },
               { path: "/settings/business", element: <RequirePermission anyOf={["settings.manage"]}><BusinessSettingsPage /></RequirePermission> },

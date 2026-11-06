@@ -163,7 +163,7 @@ export function useNav(): NavSection[] {
       key: "people",
       title: m.sections.people,
       items: [
-        { to: "/customers", label: m.customers, icon: <UsersRound className={i} />, soon: 2 },
+        { to: "/customers", label: m.customers, icon: <UsersRound className={i} />, anyOf: ["customers.view"] },
         { to: "/suppliers", label: m.suppliers, icon: <Truck className={i} />, soon: 2 },
         { to: "/settings/branches", label: m.branches, icon: <Building2 className={i} />, anyOf: ["branches.manage"] },
         { to: "/settings/locations", label: m.locations, icon: <MapPin className={i} />, anyOf: ["branches.manage", "stock.view"] },
@@ -177,6 +177,7 @@ export function useNav(): NavSection[] {
         { to: "/reports/sales", label: m.salesReport, icon: <ChartLine className={i} />, anyOf: ["reports.sales"] },
         { to: "/reports/best-sellers", label: m.bestSellers, icon: <Gauge className={i} />, anyOf: ["reports.sales"] },
         { to: "/reports/stock-history", label: m.stockHistory, icon: <History className={i} />, anyOf: ["reports.stock"] },
+        { to: "/reports/receivables", label: m.receivables, icon: <Wallet className={i} />, anyOf: ["customers.view"] },
         { to: "/reports/margin", label: m.marginReport, icon: <ChartLine className={i} />, soon: 1 },
       ],
     },
