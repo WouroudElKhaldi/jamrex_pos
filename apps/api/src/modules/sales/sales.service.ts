@@ -9,6 +9,7 @@ import {
   settle,
   withinLimit,
   type HeldSaleDto,
+  type PriceListKey,
   type HoldInput,
   type PricedCurrency,
   type SaleDto,
@@ -24,7 +25,7 @@ import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { CashLedger } from "../cash/cash.ledger";
 import { dayAfter, dayStart } from "../cash/cash.service";
-import { CatalogueRepo, RETAIL_LIST } from "../catalogue/catalogue.repo";
+import { CatalogueRepo, RETAIL_LIST, WHOLESALE_LIST } from "../catalogue/catalogue.repo";
 import { RatesService } from "../rates/rates.service";
 import { StockLedger, type MoveSpec } from "../stock/stock.ledger";
 
@@ -66,6 +67,7 @@ export class SalesService {
       shiftId: s.shiftId,
       employeeName: s.employeeName,
       customerName: s.customerName,
+      priceList: s.priceListId === WHOLESALE_LIST ? "wholesale" : "retail",
       lines: s.lines.map((l) => ({
         id: l.id,
         itemId: l.itemId,
@@ -151,6 +153,8 @@ export class SalesService {
       return this.load(existing.id);
     }
     const g = await this.grants();
+    const wholesale = input.priceList === "wholesale";
+    if (wholesale && g["sell.wholesale_price"] === undefined) throw new AppError("forbidden", { priceList: ["no_wholesale_permission"] });
 
     const id = await this.db.write(async (tx) => {
       const shift = await tx.shift.findFirst({ where: { employeeId: actor.employeeId, status: "OPEN", branchId } });
@@ -160,7 +164,10 @@ export class SalesService {
       // ── price every line from the database, never from the till ──
       const packs = await tx.pack.findMany({ where: { id: { in: input.lines.map((l) => l.packId) } }, include: { item: true } });
       const packById = new Map(packs.map((p) => [p.id, p]));
+      // wholesale: the pack's wholesale price, or its retail price when it has none
       const prices = await this.catalogue.currentPrices(packs.map((p) => p.id), tx);
+      if (wholesale)
+        for (const [packId, amount] of await this.catalogue.currentPrices(packs.map((p) => p.id), tx, WHOLESALE_LIST)) if (amount != null) prices.set(packId, amount);
       const lines = input.lines.map((l) => {
         const pack = packById.get(l.packId);
         if (!pack || !pack.active || !pack.item.active) throw new AppError("validation_failed", { lines: ["unknown_pack"] });
@@ -194,7 +201,7 @@ export class SalesService {
           employeeId: actor.employeeId,
           employeeName: actor.displayName,
           customerName: input.customerName ?? "",
-          priceListId: RETAIL_LIST,
+          priceListId: wholesale ? WHOLESALE_LIST : RETAIL_LIST,
           subtotal: cart.subtotal,
           discount: cart.discount,
           total: cart.total,
@@ -349,16 +356,16 @@ export class SalesService {
     const { branchId, actor } = this.ctx();
     const rows = await this.db.heldSale.findMany({ where: { branchId, employeeId: actor.employeeId }, orderBy: { createdAt: "asc" } });
     return rows.map((h) => {
-      const data = h.cart as { lines: HeldSaleDto["cart"]; discountBp: number };
-      return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: data.lines, discountBp: data.discountBp };
+      const data = h.cart as { lines: HeldSaleDto["cart"]; discountBp: number; priceList?: PriceListKey };
+      return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: data.lines, discountBp: data.discountBp, priceList: data.priceList ?? "retail" };
     });
   }
 
   async hold(input: HoldInput): Promise<HeldSaleDto> {
     const { branchId, actor } = this.ctx();
     if ((await this.db.heldSale.count({ where: { branchId, employeeId: actor.employeeId } })) >= 20) throw new AppError("conflict", { _: ["too_many_held"] });
-    const h = await this.db.heldSale.create({ data: { branchId, employeeId: actor.employeeId, label: input.label, cart: { lines: input.cart, discountBp: input.discountBp } } });
-    return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: input.cart, discountBp: input.discountBp };
+    const h = await this.db.heldSale.create({ data: { branchId, employeeId: actor.employeeId, label: input.label, cart: { lines: input.cart, discountBp: input.discountBp, priceList: input.priceList } } });
+    return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: input.cart, discountBp: input.discountBp, priceList: input.priceList };
   }
 
   /** Taking a held cart back: it's returned once and removed. */
@@ -367,7 +374,7 @@ export class SalesService {
     const h = await this.db.heldSale.findUnique({ where: { id } });
     if (!h || h.branchId !== branchId || h.employeeId !== actor.employeeId) throw new AppError("not_found");
     await this.db.heldSale.delete({ where: { id } });
-    const data = h.cart as { lines: HeldSaleDto["cart"]; discountBp: number };
-    return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: data.lines, discountBp: data.discountBp };
+    const data = h.cart as { lines: HeldSaleDto["cart"]; discountBp: number; priceList?: PriceListKey };
+    return { id: h.id, label: h.label, createdAt: h.createdAt.toISOString(), cart: data.lines, discountBp: data.discountBp, priceList: data.priceList ?? "retail" };
   }
 }

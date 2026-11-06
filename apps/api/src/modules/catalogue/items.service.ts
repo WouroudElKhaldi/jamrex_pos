@@ -7,7 +7,7 @@ import { AppError } from "../../core/http/app-error";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
-import { CatalogueRepo, RETAIL_LIST, itemInclude, searchTextFor, type ItemRow } from "./catalogue.repo";
+import { CatalogueRepo, RETAIL_LIST, WHOLESALE_LIST, itemInclude, searchTextFor, type ItemRow } from "./catalogue.repo";
 
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0/O, 1/I: easy to read off a label
 
@@ -102,8 +102,10 @@ export class ItemsService {
   }
 
   /** Price and cost edits need their own permissions; only *changes* are checked, so editing a name never needs them. */
-  private async assertMoneyRights(input: ItemInputParsed, currentPrices: Map<string, number | null>, currentCost: number | null): Promise<void> {
-    const priceChanged = input.packs.some((p) => p.price !== (p.id ? (currentPrices.get(p.id) ?? null) : null));
+  private async assertMoneyRights(input: ItemInputParsed, currentPrices: Map<string, number | null>, currentCost: number | null, currentWholesale: Map<string, number | null> = new Map()): Promise<void> {
+    const priceChanged = input.packs.some(
+      (p) => p.price !== (p.id ? (currentPrices.get(p.id) ?? null) : null) || p.wholesalePrice !== (p.id ? (currentWholesale.get(p.id) ?? null) : null),
+    );
     if (priceChanged && !(await this.can("items.price"))) throw new AppError("forbidden", { packs: ["no_price_permission"] });
     if (input.costMilli !== null && input.costMilli !== currentCost && !(await this.can("items.cost_edit")))
       throw new AppError("forbidden", { costMilli: ["no_cost_permission"] });
@@ -146,6 +148,8 @@ export class ItemsService {
         });
         if (p.price !== null)
           await tx.priceChange.create({ data: { packId: pack.id, priceListId: RETAIL_LIST, amount: p.price, actorId: actor.employeeId, actorName: actor.displayName } });
+        if (p.wholesalePrice !== null)
+          await tx.priceChange.create({ data: { packId: pack.id, priceListId: WHOLESALE_LIST, amount: p.wholesalePrice, actorId: actor.employeeId, actorName: actor.displayName } });
       }
       if (input.costMilli !== null)
         await tx.costChange.create({ data: { itemId: item.id, costMilli: input.costMilli, actorId: actor.employeeId, actorName: actor.displayName } });
@@ -159,8 +163,9 @@ export class ItemsService {
     const before = await this.db.item.findUnique({ where: { id }, include: itemInclude });
     if (!before) throw new AppError("not_found");
     const prices = await this.repo.currentPrices(before.packs.map((p) => p.id));
+    const wholesale = await this.repo.currentPrices(before.packs.map((p) => p.id), undefined, WHOLESALE_LIST);
     const cost = (await this.repo.currentCosts([id])).get(id) ?? null;
-    await this.assertMoneyRights(input, prices, cost);
+    await this.assertMoneyRights(input, prices, cost, wholesale);
     const actor = RequestContextStore.get().actor!;
 
     await this.db.write(async (tx) => {
@@ -205,6 +210,8 @@ export class ItemsService {
         for (const c of p.barcodes) await tx.barcode.upsert({ where: { code: c }, update: { packId }, create: { code: c, packId } });
         if (p.price !== (p.id ? (prices.get(p.id) ?? null) : null))
           await tx.priceChange.create({ data: { packId, priceListId: RETAIL_LIST, amount: p.price, actorId: actor.employeeId, actorName: actor.displayName } });
+        if (p.wholesalePrice !== (p.id ? (wholesale.get(p.id) ?? null) : null))
+          await tx.priceChange.create({ data: { packId, priceListId: WHOLESALE_LIST, amount: p.wholesalePrice, actorId: actor.employeeId, actorName: actor.displayName } });
       }
       if (input.costMilli !== null && input.costMilli !== cost)
         await tx.costChange.create({ data: { itemId: id, costMilli: input.costMilli, actorId: actor.employeeId, actorName: actor.displayName } });
@@ -214,7 +221,7 @@ export class ItemsService {
         entity: "item",
         entityId: id,
         summary: `${code} ${input.nameEn}`,
-        before: { ...before, prices: Object.fromEntries(prices), costMilli: cost },
+        before: { ...before, prices: Object.fromEntries(prices), wholesalePrices: Object.fromEntries(wholesale), costMilli: cost },
         after: input,
       });
     });
@@ -223,12 +230,14 @@ export class ItemsService {
 
   /** Adds (or updates) one carton size on several items; returns how many were added and updated. */
   async addCartons(input: CartonsInput): Promise<{ added: number; updated: number }> {
-    if (input.price !== null && !(await this.can("items.price"))) throw new AppError("forbidden", { price: ["no_price_permission"] });
+    if ((input.price !== null || input.wholesalePrice !== null) && !(await this.can("items.price"))) throw new AppError("forbidden", { price: ["no_price_permission"] });
     const actor = RequestContextStore.get().actor!;
     return this.db.write(async (tx) => {
       const items = await tx.item.findMany({ where: { id: { in: input.itemIds } }, include: { packs: true } });
       if (items.length !== new Set(input.itemIds).size) throw new AppError("validation_failed", { itemIds: ["unknown_item"] });
-      const prices = await this.repo.currentPrices(items.flatMap((i) => i.packs.map((p) => p.id)));
+      const packIds = items.flatMap((i) => i.packs.map((p) => p.id));
+      const prices = await this.repo.currentPrices(packIds);
+      const wholesale = await this.repo.currentPrices(packIds, undefined, WHOLESALE_LIST);
       let added = 0;
       let updated = 0;
       for (const item of items) {
@@ -240,6 +249,8 @@ export class ItemsService {
         else added++;
         if (input.price !== null && input.price !== (old ? (prices.get(old.id) ?? null) : null))
           await tx.priceChange.create({ data: { packId, priceListId: RETAIL_LIST, amount: input.price, actorId: actor.employeeId, actorName: actor.displayName } });
+        if (input.wholesalePrice !== null && input.wholesalePrice !== (old ? (wholesale.get(old.id) ?? null) : null))
+          await tx.priceChange.create({ data: { packId, priceListId: WHOLESALE_LIST, amount: input.wholesalePrice, actorId: actor.employeeId, actorName: actor.displayName } });
       }
       await this.audit.record(tx, {
         action: "item.add_cartons",

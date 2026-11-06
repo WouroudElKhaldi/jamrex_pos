@@ -4,6 +4,7 @@ import { normalizeSearch, type ItemDto, type PackDto } from "@pos/shared";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 
 export const RETAIL_LIST = "retail";
+export const WHOLESALE_LIST = "wholesale";
 
 export type ItemRow = Item & { packs: (Pack & { barcodes: Barcode[] })[] };
 export const itemInclude = { packs: { include: { barcodes: true }, orderBy: { qtyBase: "asc" as const } } };
@@ -16,13 +17,13 @@ export const itemInclude = { packs: { include: { barcodes: true }, orderBy: { qt
 export class CatalogueRepo {
   constructor(private readonly db: PrismaService) {}
 
-  /** Newest retail price per pack (null when the newest row clears it, absent when never set). */
-  async currentPrices(packIds: string[], tx: Tx = this.db): Promise<Map<string, number | null>> {
+  /** Newest price per pack on a list (null when the newest row clears it, absent when never set). */
+  async currentPrices(packIds: string[], tx: Tx = this.db, list: string = RETAIL_LIST): Promise<Map<string, number | null>> {
     if (packIds.length === 0) return new Map();
     const rows = await tx.$queryRaw<{ packId: string; amount: number | null }[]>`
       SELECT DISTINCT ON ("packId") "packId", "amount"
       FROM "PriceChange"
-      WHERE "priceListId" = ${RETAIL_LIST} AND "packId" IN (${Prisma.join(packIds)})
+      WHERE "priceListId" = ${list} AND "packId" IN (${Prisma.join(packIds)})
       ORDER BY "packId", "id" DESC`;
     return new Map(rows.map((r) => [r.packId, r.amount]));
   }
@@ -38,7 +39,9 @@ export class CatalogueRepo {
   }
 
   async toDtos(items: ItemRow[], opts: { withCost: boolean }, tx: Tx = this.db): Promise<ItemDto[]> {
-    const prices = await this.currentPrices(items.flatMap((i) => i.packs.map((p) => p.id)), tx);
+    const packIds = items.flatMap((i) => i.packs.map((p) => p.id));
+    const prices = await this.currentPrices(packIds, tx);
+    const wholesale = await this.currentPrices(packIds, tx, WHOLESALE_LIST);
     const costs = opts.withCost ? await this.currentCosts(items.map((i) => i.id), tx) : null;
     return items.map((i) => ({
       id: i.id,
@@ -56,13 +59,13 @@ export class CatalogueRepo {
       lowStockLevel: i.lowStockLevel,
       bundleMode: i.bundleMode,
       namesLocked: i.namesLocked,
-      packs: i.packs.map((p) => toPackDto(p, prices.get(p.id) ?? null)),
+      packs: i.packs.map((p) => toPackDto(p, prices.get(p.id) ?? null, wholesale.get(p.id) ?? null)),
       ...(costs ? { costMilli: costs.get(i.id) ?? null } : {}),
     }));
   }
 }
 
-export function toPackDto(p: Pack & { barcodes: Barcode[] }, price: number | null): PackDto {
+export function toPackDto(p: Pack & { barcodes: Barcode[] }, price: number | null, wholesalePrice: number | null = null): PackDto {
   return {
     id: p.id,
     kind: p.kind,
@@ -72,6 +75,7 @@ export function toPackDto(p: Pack & { barcodes: Barcode[] }, price: number | nul
     active: p.active,
     barcodes: p.barcodes.map((b) => b.code).sort(),
     price,
+    wholesalePrice,
   };
 }
 
