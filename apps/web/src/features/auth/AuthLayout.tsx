@@ -9,7 +9,6 @@ export function AuthLayout({ title, subtitle, children, wide }: { title: ReactNo
   const [theme, toggle] = useTheme();
   return (
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10">
-      <div aria-hidden className="pointer-events-none absolute -top-40 start-1/2 size-[36rem] -translate-x-1/2 rounded-full bg-brand opacity-[0.08] blur-3xl rtl:translate-x-1/2" />
       <div className="absolute end-4 top-4 flex gap-1">
         <button onClick={() => setLocale(locale === "ar" ? "en" : "ar")} className="rounded-lg px-3 py-2 text-sm font-semibold text-ink-2 hover:bg-surface">
           {t.shell.language}
