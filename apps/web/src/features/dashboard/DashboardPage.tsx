@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, DatabaseBackup, ShieldCheck, Sparkles, Store, Users } from "lucide-react";
+import { ArrowUpRight, DatabaseBackup, ShieldCheck, Store, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
@@ -31,19 +31,6 @@ export function DashboardPage() {
       </div>
 
       <RateReminder />
-
-      <Card className="relative overflow-hidden p-6">
-        <div aria-hidden className="absolute -end-16 -top-16 size-56 rounded-full bg-brand opacity-10 blur-2xl" />
-        <div className="relative flex items-start gap-4">
-          <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand text-brand-ink">
-            <Sparkles className="size-6" />
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold text-ink">{t.dashboard.phase0}</h2>
-            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-2">{t.dashboard.phase0Text}</p>
-          </div>
-        </div>
-      </Card>
 
       <div className="grid gap-6 lg:grid-cols-3">
         {steps.length > 0 && (
