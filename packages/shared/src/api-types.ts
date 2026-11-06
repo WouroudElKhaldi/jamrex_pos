@@ -525,3 +525,51 @@ export interface CashStatementDto {
   /** true when the period had more movements than were returned (oldest ones are cut) */
   truncated: boolean;
 }
+
+// ───────────── Reports by item ─────────────
+
+export interface ItemSalesRowDto {
+  itemId: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  categoryId: string | null;
+  /** base units sold (voided sales excluded) and returned */
+  qtySold: number;
+  qtyReturned: number;
+  /** number of receipts the item appeared on */
+  receipts: number;
+  /** base minor units, after all discounts; returns already taken off in `net` */
+  sales: number;
+  returns: number;
+  net: number;
+  /** frozen cost of what left, milli-minor units; only with reports.margin */
+  costMilli?: number | null;
+  /** lines sold without a known cost: margin is incomplete when > 0 */
+  missingCost?: number;
+}
+
+export interface ItemSalesReportDto {
+  from: string;
+  to: string;
+  rows: ItemSalesRowDto[];
+  totals: { qtySold: number; qtyReturned: number; sales: number; returns: number; net: number; costMilli?: number | null };
+  showsMargin: boolean;
+}
+
+export interface StockHistoryRowDto {
+  itemId: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  sizeAr: string;
+  sizeEn: string;
+  variantAr: string;
+  variantEn: string;
+  opening: number;
+  received: number;
+  sold: number;
+  returned: number;
+  adjusted: number;
+  closing: number;
+}

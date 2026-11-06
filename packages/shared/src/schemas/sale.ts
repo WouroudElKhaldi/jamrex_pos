@@ -69,3 +69,10 @@ export function returnShare(line: { qty: number; lineTotal: number }, alreadyQty
   if (alreadyQty + qty >= line.qty) return line.lineTotal - alreadyAmount;
   return Number((BigInt(line.lineTotal) * BigInt(qty) * 2n + BigInt(line.qty)) / (BigInt(line.qty) * 2n));
 }
+
+/** A period for reports: both days inclusive, in the store's calendar; at most about a year. */
+export const reportRangeQuery = z
+  .object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), categoryId: id.optional() })
+  .refine((v) => v.from <= v.to, { message: "invalid_range", path: ["to"] })
+  .refine((v) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 400, { message: "range_too_long", path: ["from"] });
+export type ReportRangeQuery = z.infer<typeof reportRangeQuery>;
