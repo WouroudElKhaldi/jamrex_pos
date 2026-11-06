@@ -171,11 +171,11 @@ export function DayReportPage() {
           {r.byHour.length > 0 && (
             <Card className="p-5">
               <h3 className="mb-4 font-semibold text-ink">{t.dayReport.byHour}</h3>
-              <div className="flex h-36 items-end gap-1.5" dir="ltr">
+              <div className="flex h-36 items-end gap-0.5 sm:gap-1.5" dir="ltr">
                 {Array.from({ length: 24 }, (_, h) => r.byHour.find((x) => x.hour === h)).map((b, h) => (
-                  <div key={h} className="flex flex-1 flex-col items-center gap-1" title={b ? `${h}:00 · ${b.count} · ${money.format(b.total)}` : `${h}:00`}>
+                  <div key={h} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={b ? `${h}:00 · ${b.count} · ${money.format(b.total)}` : `${h}:00`}>
                     <div className="w-full rounded-t bg-brand" style={{ height: `${b ? Math.max(4, (b.total / maxHour) * 110) : 0}px` }} />
-                    <span className="text-[10px] text-ink-3">{h}</span>
+                    <span className={`text-[10px] text-ink-3 ${h % 3 ? "max-sm:invisible" : ""}`}>{h}</span>
                   </div>
                 ))}
               </div>
