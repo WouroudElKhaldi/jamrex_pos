@@ -33,10 +33,12 @@ export function CartonsSheet({ items, onClose, onDone }: { items: ItemDto[]; onC
   const [nameEn, setNameEn] = useState("Carton");
   const [qty, setQty] = useState("24");
   const [price, setPrice] = useState("");
+  const [wholesale, setWholesale] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
   const qtyBase = Number(qty);
   const parsedPrice = price.trim() === "" ? null : money.parse(price);
+  const parsedWholesale = wholesale.trim() === "" ? null : money.parse(wholesale);
 
   const save = useMutation({
     mutationFn: (body: unknown) => api.post<{ added: number; updated: number }>("/items/cartons", body),
@@ -48,10 +50,10 @@ export function CartonsSheet({ items, onClose, onDone }: { items: ItemDto[]; onC
   });
 
   const submit = () => {
-    if (!Number.isInteger(qtyBase) || qtyBase < 2 || (price.trim() !== "" && parsedPrice === null) || !nameAr.trim() || !nameEn.trim())
+    if (!Number.isInteger(qtyBase) || qtyBase < 2 || (price.trim() !== "" && parsedPrice === null) || (wholesale.trim() !== "" && parsedWholesale === null) || !nameAr.trim() || !nameEn.trim())
       return setLocalError(t.errors.validation_failed);
     setLocalError(null);
-    save.mutate({ itemIds: items.map((i) => i.id), nameAr: nameAr.trim(), nameEn: nameEn.trim(), qtyBase, price: parsedPrice });
+    save.mutate({ itemIds: items.map((i) => i.id), nameAr: nameAr.trim(), nameEn: nameEn.trim(), qtyBase, price: parsedPrice, wholesalePrice: parsedWholesale });
   };
 
   return (
@@ -85,6 +87,13 @@ export function CartonsSheet({ items, onClose, onDone }: { items: ItemDto[]; onC
           >
             {(p) => <Input {...p} value={price} disabled={!can("items.price")} inputMode="decimal" dir="ltr" placeholder={t.products.noPrice} onChange={(e) => setPrice(e.target.value)} />}
           </Field>
+          <Field
+            label={`${t.products.wholesalePrice} (${money.base?.symbol ?? ""})`}
+            hint={parsedWholesale != null ? <PerPiece price={parsedWholesale} qtyBase={qtyBase} /> : t.products.cartonPriceHint}
+            className="col-span-2 sm:col-span-1 sm:col-start-2"
+          >
+            {(p) => <Input {...p} value={wholesale} disabled={!can("items.price")} inputMode="decimal" dir="ltr" placeholder={t.products.noPrice} onChange={(e) => setWholesale(e.target.value)} />}
+          </Field>
         </div>
 
         <div>
@@ -99,7 +108,12 @@ export function CartonsSheet({ items, onClose, onDone }: { items: ItemDto[]; onC
                     {pick(i)}
                     {extra && <span className="text-ink-3"> · {extra}</span>}
                   </span>
-                  {same && <span className="shrink-0 text-xs text-ink-3">{money.format(same.price)}</span>}
+                  {same && (
+                    <span className="shrink-0 text-xs text-ink-3">
+                      {money.format(same.price)}
+                      {same.wholesalePrice != null && ` · ${t.products.wholesaleShort} ${money.format(same.wholesalePrice)}`}
+                    </span>
+                  )}
                 </li>
               );
             })}

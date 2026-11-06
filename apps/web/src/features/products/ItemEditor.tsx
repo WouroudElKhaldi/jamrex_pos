@@ -24,6 +24,7 @@ interface PackDraft {
   active: boolean;
   barcodes: string;
   price: string;
+  wholesale: string;
 }
 
 const splitCodes = (s: string) => [...new Set(s.split(/[\s,،;]+/).map((x) => x.trim()).filter(Boolean))];
@@ -58,8 +59,8 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
   }));
   const [packs, setPacks] = useState<PackDraft[]>(() =>
     item
-      ? item.packs.map((p) => ({ id: p.id, kind: p.kind, nameAr: p.nameAr, nameEn: p.nameEn, qtyBase: String(p.qtyBase), active: p.active, barcodes: p.barcodes.join(", "), price: money.toInput(p.price) }))
-      : [{ kind: "UNIT", nameAr: "حبّة", nameEn: "Single", qtyBase: "1", active: true, barcodes: "", price: "" }],
+      ? item.packs.map((p) => ({ id: p.id, kind: p.kind, nameAr: p.nameAr, nameEn: p.nameEn, qtyBase: String(p.qtyBase), active: p.active, barcodes: p.barcodes.join(", "), price: money.toInput(p.price), wholesale: money.toInput(p.wholesalePrice) }))
+      : [{ kind: "UNIT", nameAr: "حبّة", nameEn: "Single", qtyBase: "1", active: true, barcodes: "", price: "", wholesale: "" }],
   );
   const [showHistory, setShowHistory] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -72,12 +73,13 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
     const out: PackInput[] = [];
     for (const p of packs) {
       const price = p.price.trim() === "" ? null : money.parse(p.price);
+      const wholesalePrice = p.wholesale.trim() === "" ? null : money.parse(p.wholesale);
       const qty = Number(p.qtyBase);
-      if ((p.price.trim() !== "" && price === null) || !Number.isInteger(qty) || qty < 1) {
+      if ((p.price.trim() !== "" && price === null) || (p.wholesale.trim() !== "" && wholesalePrice === null) || !Number.isInteger(qty) || qty < 1) {
         setLocalError(t.errors.validation_failed);
         return null;
       }
-      out.push({ ...(p.id ? { id: p.id } : {}), kind: p.kind, nameAr: p.nameAr, nameEn: p.nameEn, qtyBase: qty, active: p.active, barcodes: splitCodes(p.barcodes), price });
+      out.push({ ...(p.id ? { id: p.id } : {}), kind: p.kind, nameAr: p.nameAr, nameEn: p.nameEn, qtyBase: qty, active: p.active, barcodes: splitCodes(p.barcodes), price, wholesalePrice });
     }
     const costMilli = d.cost.trim() === "" ? null : money.parseMilli(d.cost);
     if (d.cost.trim() !== "" && costMilli === null) {
@@ -191,7 +193,7 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
             <p className="text-xs text-ink-3">{t.products.packsHint}</p>
           </div>
           {packs.map((p, i) => (
-            <div key={p.id ?? `new-${i}`} className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-[8rem_7rem_1fr_9rem_auto]">
+            <div key={p.id ?? `new-${i}`} className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-[8rem_7rem_1fr_auto]">
               <Field label={t.products.packKinds[p.kind]}>
                 {(fp) => (
                   <Input {...fp} value={p.nameAr} disabled={!canEdit} onChange={(e) => setPack(i, { nameAr: e.target.value })} />
@@ -203,9 +205,6 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
               <Field label={t.products.barcodes} hint={i === 0 ? t.products.barcodesHint : undefined}>
                 {(fp) => <Input {...fp} value={p.barcodes} disabled={!canEdit} dir="ltr" onChange={(e) => setPack(i, { barcodes: e.target.value })} />}
               </Field>
-              <Field label={`${p.kind === "UNIT" ? t.products.price : t.products.cartonPrice} (${money.base?.symbol ?? ""})`} hint={p.kind === "UNIT" ? undefined : <PerPiece price={p.price.trim() === "" ? null : money.parse(p.price)} qtyBase={Number(p.qtyBase)} />}>
-                {(fp) => <Input {...fp} value={p.price} disabled={!canEdit || !canPrice} inputMode="decimal" dir="ltr" placeholder={t.products.noPrice} onChange={(e) => setPack(i, { price: e.target.value })} />}
-              </Field>
               {p.kind !== "UNIT" && canEdit ? (
                 <button type="button" onClick={() => setPacks((ps) => ps.filter((_, j) => j !== i))} className="self-end rounded-lg p-2.5 text-ink-3 hover:bg-danger-soft hover:text-danger" aria-label="remove">
                   <Trash2 className="size-4" />
@@ -213,6 +212,17 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
               ) : (
                 <span />
               )}
+              <div className="grid grid-cols-2 gap-3 sm:col-span-4">
+                <Field label={`${p.kind === "UNIT" ? t.products.price : t.products.cartonPrice} (${money.base?.symbol ?? ""})`} hint={p.kind === "UNIT" ? undefined : <PerPiece price={p.price.trim() === "" ? null : money.parse(p.price)} qtyBase={Number(p.qtyBase)} />}>
+                  {(fp) => <Input {...fp} value={p.price} disabled={!canEdit || !canPrice} inputMode="decimal" dir="ltr" placeholder={t.products.noPrice} onChange={(e) => setPack(i, { price: e.target.value })} />}
+                </Field>
+                <Field
+                  label={`${t.products.wholesalePrice} (${money.base?.symbol ?? ""})`}
+                  hint={p.wholesale.trim() === "" ? t.products.wholesaleHint : p.kind === "UNIT" ? undefined : <PerPiece price={money.parse(p.wholesale)} qtyBase={Number(p.qtyBase)} />}
+                >
+                  {(fp) => <Input {...fp} value={p.wholesale} disabled={!canEdit || !canPrice} inputMode="decimal" dir="ltr" placeholder={p.price || t.products.noPrice} onChange={(e) => setPack(i, { wholesale: e.target.value })} />}
+                </Field>
+              </div>
             </div>
           ))}
           {canEdit && (
@@ -221,7 +231,7 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
               size="sm"
               icon={<Plus className="size-4" />}
               className="self-start"
-              onClick={() => setPacks((ps) => [...ps, { kind: "CARTON", nameAr: "كرتونة", nameEn: "Carton", qtyBase: "12", active: true, barcodes: "", price: "" }])}
+              onClick={() => setPacks((ps) => [...ps, { kind: "CARTON", nameAr: "كرتونة", nameEn: "Carton", qtyBase: "24", active: true, barcodes: "", price: "", wholesale: "" }])}
             >
               {t.products.addCarton}
             </Button>

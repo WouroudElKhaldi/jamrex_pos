@@ -38,9 +38,9 @@ export function SalesPage() {
   const exMajor = useMajor();
   // one row per sold line, with the receipt's details, so totals per item or cashier are one pivot away
   const exportRows = () => [
-    [t.exporting.number, t.exporting.date, t.sell.cashier, t.sell.customer, t.stockPages.item, t.sell.qty, t.sell.unitPrice, `${t.sell.discount} %`, t.sell.total, t.exporting.status],
+    [t.exporting.number, t.exporting.date, t.sell.cashier, t.sell.customer, t.sell.priceList, t.stockPages.item, t.sell.qty, t.sell.unitPrice, `${t.sell.discount} %`, t.sell.total, t.exporting.status],
     ...(sales.data ?? []).flatMap((s) =>
-      s.lines.map((l) => [s.number, stamp(s.at), s.employeeName, s.customerName, locale === "ar" ? l.nameAr : l.nameEn, l.qty, exMajor(l.unitPrice), l.discountBp / 100, exMajor(l.lineTotal), s.voided ? t.sales.voided : ""]),
+      s.lines.map((l) => [s.number, stamp(s.at), s.employeeName, s.customerName, s.priceList === "wholesale" ? t.sell.wholesale : t.sell.retail, locale === "ar" ? l.nameAr : l.nameEn, l.qty, exMajor(l.unitPrice), l.discountBp / 100, exMajor(l.lineTotal), s.voided ? t.sales.voided : ""]),
     ),
   ];
 
@@ -79,6 +79,7 @@ export function SalesPage() {
                     <span className="min-w-0 flex-1 truncate text-sm text-ink-2">
                       {s.employeeName} · {f(t.sales.lines, { n: s.lines.reduce((n, l) => n + l.qty, 0) })}
                     </span>
+                    {s.priceList === "wholesale" && <Badge tone="warn">{t.sell.wholesale}</Badge>}
                     {st.label && <Badge tone={st.tone}>{t.sales[st.label]}</Badge>}
                     <span className={cn("w-24 text-end font-semibold tabular-nums", s.voided ? "text-ink-3 line-through" : "text-ink")}>{money.format(s.total)}</span>
                   </button>

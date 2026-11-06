@@ -4,6 +4,8 @@ import type { ItemDto, PackDto } from "@pos/shared";
 import { cn } from "@/lib/cn";
 import { useMoney } from "@/lib/money";
 import { PerPiece } from "@/features/products/CartonsSheet";
+import type { PriceListKey } from "@pos/shared";
+import { priceOf } from "./cart";
 import { useI18n } from "@/i18n/i18n";
 
 export interface SellOption {
@@ -27,7 +29,7 @@ const sizeOf = (i: ItemDto, ar: boolean) => (ar ? i.sizeAr || i.sizeEn : i.sizeE
 const variantOf = (i: ItemDto, ar: boolean) => (ar ? i.variantAr || i.variantEn : i.variantEn || i.variantAr);
 
 /** Groups sellable packs by product (same names + category), keeping the order the items came in. */
-export function groupProducts(items: ItemDto[], ar: boolean): ProductGroup[] {
+export function groupProducts(items: ItemDto[], ar: boolean, list: PriceListKey = "retail"): ProductGroup[] {
   const groups = new Map<string, ProductGroup>();
   for (const item of items) {
     if (!item.active) continue;
@@ -46,8 +48,8 @@ export function groupProducts(items: ItemDto[], ar: boolean): ProductGroup[] {
     if (variant && !g.variants.includes(variant)) g.variants.push(variant);
     for (const pack of packs) {
       g.options.push({ item, pack });
-      g.minPrice = Math.min(g.minPrice, pack.price!);
-      g.maxPrice = Math.max(g.maxPrice, pack.price!);
+      g.minPrice = Math.min(g.minPrice, priceOf(pack, list)!);
+      g.maxPrice = Math.max(g.maxPrice, priceOf(pack, list)!);
     }
   }
   return [...groups.values()];
@@ -58,7 +60,7 @@ export function groupProducts(items: ItemDto[], ar: boolean): ProductGroup[] {
  * scent or colour, then the pack (single or carton) with its price. Choices that don't exist for
  * the picked size are hidden, so the cashier can only reach something that is really sold.
  */
-export function VariantPicker({ group, categoryName, onPick, onClose }: { group: ProductGroup; categoryName: string; onPick(o: SellOption): void; onClose(): void }) {
+export function VariantPicker({ group, categoryName, priceList, onPick, onClose }: { group: ProductGroup; categoryName: string; priceList: PriceListKey; onPick(o: SellOption): void; onClose(): void }) {
   const { t, f, pick, locale } = useI18n();
   const money = useMoney();
   const ar = locale === "ar";
@@ -150,10 +152,10 @@ export function VariantPicker({ group, categoryName, onPick, onClose }: { group:
                       <span className="block truncate text-xs text-ink-3">{[sizeOf(o.item, ar), variantOf(o.item, ar)].filter(Boolean).join(" · ") || o.item.code}</span>
                     </span>
                     <span className="shrink-0 text-end">
-                      <span className="block text-lg font-bold tabular-nums text-brand">{money.format(o.pack.price)}</span>
+                      <span className="block text-lg font-bold tabular-nums text-brand">{money.format(priceOf(o.pack, priceList))}</span>
                       {o.pack.qtyBase > 1 && (
                         <span className="block text-[11px] text-ink-3">
-                          <PerPiece price={o.pack.price} qtyBase={o.pack.qtyBase} />
+                          <PerPiece price={priceOf(o.pack, priceList)} qtyBase={o.pack.qtyBase} />
                         </span>
                       )}
                     </span>

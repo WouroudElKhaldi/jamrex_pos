@@ -12,7 +12,8 @@ import { useSession } from "@/app/session";
 import { Button, Input } from "@/ui/controls";
 import { Alert, Sheet, Spinner } from "@/ui/layout";
 import { categoriesQuery } from "../products/ProductsPage";
-import { lineFrom, pricedCurrencies, useCart } from "./cart";
+import { lineFrom, priceOf, pricedCurrencies, useCart } from "./cart";
+import type { PriceListKey } from "@pos/shared";
 import { beep } from "./feedback";
 import { PaymentDialog } from "./PaymentDialog";
 import { ReceiptView } from "./Receipt";
@@ -72,7 +73,7 @@ export function SellPage() {
     (item: ItemDto, packId: string) => {
       const pack = item.packs.find((p) => p.id === packId);
       if (!pack) return;
-      if (pack.price === null) {
+      if (priceOf(pack, cart.priceList) === null) {
         beep("error");
         setNotice(t.sell.noPrice);
         return;
@@ -113,7 +114,7 @@ export function SellPage() {
   onScanRef.current = onScan;
 
   const hold = useMutation({
-    mutationFn: () => api.post<HeldSaleDto>("/sales/held", { label: cart.customerName.trim(), cart: cart.lines.map((l) => ({ packId: l.packId, qty: l.qty, discountBp: l.discountBp })), discountBp: cart.discountBp }),
+    mutationFn: () => api.post<HeldSaleDto>("/sales/held", { label: cart.customerName.trim(), cart: cart.lines.map((l) => ({ packId: l.packId, qty: l.qty, discountBp: l.discountBp })), discountBp: cart.discountBp, priceList: cart.priceList }),
     onSuccess: async () => {
       cart.clear();
       await qc.invalidateQueries({ queryKey: ["held"] });
@@ -173,7 +174,8 @@ export function SellPage() {
   const heldCount = held.data?.length ?? 0;
   const ar = locale === "ar";
   // one tile per product; its sizes, scents/colours and packs are chosen in the pop-up
-  const tiles = groupProducts(items.data?.items ?? [], ar);
+  const tiles = groupProducts(items.data?.items ?? [], ar, cart.priceList);
+  const wholesale = cart.priceList === "wholesale";
   const categoryName = (id: string | null) => {
     const c = categories.data?.find((x) => x.id === id);
     return c ? pick(c) : "";
@@ -367,6 +369,26 @@ export function SellPage() {
                 ))}
             </div>
 
+            {can("sell.wholesale_price") && (
+              <div className="mx-4 mt-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label={t.sell.priceList}>
+                {(["retail", "wholesale"] as PriceListKey[]).map((k) => (
+                  <button
+                    key={k}
+                    role="radio"
+                    aria-checked={cart.priceList === k}
+                    onClick={() => cart.setPriceList(k)}
+                    className={cn(
+                      "rounded-lg py-2 text-sm font-semibold transition",
+                      cart.priceList === k ? (k === "wholesale" ? "bg-warn text-white shadow-sm" : "bg-surface text-ink shadow-sm") : "text-ink-3 hover:text-ink",
+                    )}
+                  >
+                    {k === "retail" ? t.sell.retail : t.sell.wholesale}
+                  </button>
+                ))}
+              </div>
+            )}
+            {wholesale && <p className="mx-4 mt-2 rounded-lg bg-warn-soft px-3 py-1.5 text-xs font-medium text-warn">{t.sell.wholesaleOn}</p>}
+
             <label className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 focus-within:border-brand focus-within:bg-surface">
               <UserRound className="size-4 shrink-0 text-ink-3" aria-hidden />
               <input
@@ -498,6 +520,7 @@ export function SellPage() {
         <VariantPicker
           group={picking}
           categoryName={categoryName(picking.first.categoryId)}
+          priceList={cart.priceList}
           onClose={() => setPicking(null)}
           onPick={(o) => {
             addPack(o.item, o.pack.id);
@@ -505,7 +528,7 @@ export function SellPage() {
           }}
         />
       )}
-      {showHeld && <HeldSheet onClose={() => setShowHeld(false)} onResume={(lines, bp, name) => cart.replace(lines, bp, name)} hasCart={cart.lines.length > 0} />}
+      {showHeld && <HeldSheet onClose={() => setShowHeld(false)} onResume={(lines, bp, name, list) => cart.replace(lines, bp, name, list)} hasCart={cart.lines.length > 0} />}
       {discountFor && (
         <DiscountSheet
           initial={discountFor === "cart" ? cart.discountBp : (cart.lines.find((l) => l.packId === discountFor)?.discountBp ?? 0)}
@@ -546,7 +569,7 @@ function DiscountSheet({ initial, title, onSave, onClose }: { initial: number; t
   );
 }
 
-function HeldSheet({ onClose, onResume, hasCart }: { onClose(): void; onResume(lines: ReturnType<typeof lineFrom>[], discountBp: number, customerName: string): void; hasCart: boolean }) {
+function HeldSheet({ onClose, onResume, hasCart }: { onClose(): void; onResume(lines: ReturnType<typeof lineFrom>[], discountBp: number, customerName: string, priceList: PriceListKey): void; hasCart: boolean }) {
   const { t, f, ago, number } = useI18n();
   const err = useErrorText();
   const qc = useQueryClient();
@@ -558,12 +581,12 @@ function HeldSheet({ onClose, onResume, hasCart }: { onClose(): void; onResume(l
       const lines = [];
       for (const l of h.cart) {
         const r = await api.get<ScanResultDto>(`/packs/${l.packId}`);
-        lines.push({ ...lineFrom(r.item, r.pack, l.qty), discountBp: l.discountBp });
+        lines.push({ ...lineFrom(r.item, r.pack, l.qty, h.priceList), discountBp: l.discountBp });
       }
-      return { lines, discountBp: h.discountBp, customerName: h.label };
+      return { lines, discountBp: h.discountBp, customerName: h.label, priceList: h.priceList };
     },
-    onSuccess: async ({ lines, discountBp, customerName }) => {
-      onResume(lines, discountBp, customerName);
+    onSuccess: async ({ lines, discountBp, customerName, priceList }) => {
+      onResume(lines, discountBp, customerName, priceList);
       await qc.invalidateQueries({ queryKey: ["held"] });
       onClose();
     },

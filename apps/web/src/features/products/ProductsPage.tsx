@@ -70,7 +70,7 @@ export function ProductsPage() {
     const withCost = all.some((i) => i.costMilli != null);
     const x = t.exporting;
     return [
-      [t.products.code, t.products.nameAr, t.products.nameEn, locale === "ar" ? t.products.sizeAr : t.products.sizeEn, locale === "ar" ? t.products.variantAr : t.products.variantEn, t.products.category, x.pack, t.products.qtyBase, t.products.barcodes, t.products.price, ...(withCost ? [t.products.cost] : []), x.active],
+      [t.products.code, t.products.nameAr, t.products.nameEn, locale === "ar" ? t.products.sizeAr : t.products.sizeEn, locale === "ar" ? t.products.variantAr : t.products.variantEn, t.products.category, x.pack, t.products.qtyBase, t.products.barcodes, t.products.price, t.products.wholesalePrice, ...(withCost ? [t.products.cost] : []), x.active],
       ...all.flatMap((i) =>
         i.packs.map((p) => [
           i.code,
@@ -83,6 +83,7 @@ export function ProductsPage() {
           p.qtyBase,
           p.barcodes.join(" "),
           major(p.price),
+          major(p.wholesalePrice),
           ...(withCost ? [i.costMilli == null ? null : (major(Math.round((i.costMilli * p.qtyBase) / 1000)) ?? null)] : []),
           i.active && p.active ? x.yes : x.no,
         ]),
@@ -174,6 +175,7 @@ export function ProductsPage() {
                       {cartons.map((c) => (
                         <Badge key={c.id}>
                           {f(t.products.perCarton, { n: c.qtyBase })}: {money.format(c.price)}
+                          {c.wholesalePrice != null && <span className="text-ink-3"> · {t.products.wholesaleShort} {money.format(c.wholesalePrice)}</span>}
                         </Badge>
                       ))}
                       {!i.active && <Badge tone="warn">{t.products.inactive}</Badge>}

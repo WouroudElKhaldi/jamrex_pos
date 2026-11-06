@@ -66,6 +66,7 @@ export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sal
         <p className="text-xs">
           {t.sell.cashier}: {sale.employeeName}
         </p>
+        {sale.priceList === "wholesale" && <p className="text-xs font-bold">{t.sell.wholesaleReceipt}</p>}
         {sale.customerName && (
           <p className="text-xs font-semibold">
             {t.sell.customer}: {sale.customerName}
