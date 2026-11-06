@@ -73,3 +73,22 @@ export function movingAverageCost(onHand: number, oldCostMilli: number | null, r
   const units = BigInt(onHand + received);
   return Number((total * 2n + units) / (units * 2n)); // rounded half up, exact in BigInt
 }
+
+export const movementsQuery = z.object({
+  kind: z.enum(["RECEIVE", "SALE", "RETURN", "VOID", "ADJUST", "TRANSFER", "REPACK", "OPENING", "DELIVERY"]).optional(),
+  reason: z.string().max(30).optional(),
+  itemId: id.optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(1000).default(300),
+});
+export type MovementsQuery = z.infer<typeof movementsQuery>;
+
+export const locationInput = z.object({
+  kind: z.enum(["BACKROOM", "FLOOR", "VAN", "OTHER"]),
+  nameAr: z.string().trim().min(1).max(60),
+  nameEn: z.string().trim().min(1).max(60),
+  isSalesDefault: z.boolean().default(false),
+  active: z.boolean().default(true),
+});
+export type LocationInput = z.infer<typeof locationInput>;
