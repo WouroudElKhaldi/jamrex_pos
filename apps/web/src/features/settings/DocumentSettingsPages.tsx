@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { includedTax, type Appearance, type DocumentKind, type DocumentsDto, type Prefixes, type ReceiptSettings, type TaxSettings } from "@pos/shared";
-import { saveAppearance, useAppearance } from "@/app/theme";
+import { PALETTES, includedTax, type Appearance, type Palette, type DocumentKind, type DocumentsDto, type Prefixes, type ReceiptSettings, type TaxSettings } from "@pos/shared";
+import { accentOf, saveAppearance, useAppearance, useTheme } from "@/app/theme";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { documentsQuery } from "@/lib/documents";
@@ -138,6 +138,64 @@ function PrefixForm({ initial }: { initial: Prefixes }) {
 }
 
 /** Each person's own: it applies at once and follows them to any device they sign in on. */
+/** The colour schemes as swatches, the person's own colour, and a small preview of how it looks. */
+function PalettePicker({ a, set }: { a: Appearance; set(patch: Partial<Appearance>): void }) {
+  const { t } = useI18n();
+  const [theme] = useTheme();
+  const [custom, setCustom] = useState(a.customColor);
+  const swatch = (p: Palette) => {
+    const on = a.palette === p;
+    const color = p === "custom" ? custom : accentOf({ palette: p, customColor: custom }, theme);
+    return (
+      <button
+        key={p}
+        type="button"
+        onClick={() => set({ palette: p })}
+        aria-pressed={on}
+        className={cn("flex items-center gap-2.5 rounded-xl border p-2.5 text-start text-sm transition", on ? "border-brand bg-brand-soft font-semibold text-ink" : "border-line bg-surface text-ink-2 hover:border-ink-3")}
+      >
+        <span className="relative grid size-8 shrink-0 place-items-center rounded-lg shadow-inner ring-1 ring-black/10" style={{ background: color }}>
+          {on && <span className="size-2.5 rounded-full ring-2 ring-white" style={{ background: "white" }} />}
+        </span>
+        <span className="min-w-0 truncate">{t.docs.palettes[p]}</span>
+      </button>
+    );
+  };
+  return (
+    <div>
+      <p className="text-sm font-medium text-ink">{t.docs.palette}</p>
+      <p className="mb-3 text-xs text-ink-3">{t.docs.paletteHint}</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{PALETTES.map(swatch)}</div>
+      {a.palette === "custom" && (
+        <label className="mt-3 flex items-center gap-3 text-sm text-ink-2">
+          <input
+            type="color"
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            onBlur={() => custom !== a.customColor && set({ customColor: custom })}
+            className="h-10 w-16 cursor-pointer rounded-lg border border-line bg-surface p-1"
+          />
+          {t.docs.customColor}
+          <bdi dir="ltr" className="font-mono text-xs text-ink-3">{custom}</bdi>
+          {custom !== a.customColor && <Button variant="secondary" onClick={() => set({ customColor: custom })}>{t.app.save}</Button>}
+        </label>
+      )}
+      <div className="mt-4 overflow-hidden rounded-xl border border-line bg-canvas p-3" aria-hidden>
+        <p className="mb-2 text-xs text-ink-3">{t.docs.preview}</p>
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
+          <span className="grid size-9 place-items-center rounded-lg bg-brand font-bold text-brand-ink">A</span>
+          <div className="min-w-0 flex-1">
+            <div className="h-2.5 w-28 rounded-full bg-ink/80" />
+            <div className="mt-1.5 h-2 w-20 rounded-full bg-ink-3/60" />
+          </div>
+          <span className="rounded-lg bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">12%</span>
+          <span className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">{t.docs.previewButton}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AppearancePage() {
   const { t } = useI18n();
   const err = useErrorText();
@@ -161,6 +219,7 @@ export function AppearancePage() {
           <p className="mb-2 text-sm font-medium text-ink">{t.docs.theme}</p>
           <div className="flex flex-wrap gap-2">{choice("theme", "system", t.docs.themeSystem)}{choice("theme", "light", t.docs.themeLight)}{choice("theme", "dark", t.docs.themeDark)}</div>
         </div>
+        <PalettePicker a={a} set={set} />
         <div>
           <p className="mb-2 text-sm font-medium text-ink">{t.docs.textSize}</p>
           <div className="flex flex-wrap gap-2">{choice("textSize", "normal", t.docs.textNormal)}{choice("textSize", "large", t.docs.textLarge)}</div>

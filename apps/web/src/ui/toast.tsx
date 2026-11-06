@@ -26,7 +26,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={x.id}
             className={cn(
               "pointer-events-auto flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-[var(--shadow-pop)] animate-in",
-              x.tone === "ok" ? "bg-slate-900 dark:bg-slate-700" : "bg-danger",
+              x.tone === "ok" ? "bg-zinc-900 dark:bg-zinc-700" : "bg-danger",
             )}
           >
             {x.tone === "ok" ? <CheckCircle2 className="size-4 text-emerald-400" /> : <XCircle className="size-4" />}

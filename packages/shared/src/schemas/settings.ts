@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { optionalText } from "./common.js";
+import { hexColor, optionalText } from "./common.js";
 
 /** What every printed document says, set once by the owner. */
 export const receiptSettingsInput = z.object({
@@ -45,10 +45,16 @@ export const taxSettingsInput = z.object({
 });
 export type TaxSettings = z.infer<typeof taxSettingsInput>;
 
+export const PALETTES = ["shop", "teal", "ocean", "indigo", "violet", "rose", "sunset", "gold", "cedar", "graphite", "custom"] as const;
+export type Palette = (typeof PALETTES)[number];
+
 export const appearanceInput = z.object({
   theme: z.enum(["system", "light", "dark"]),
   textSize: z.enum(["normal", "large"]),
   compactMenu: z.boolean(),
+  /** the colour scheme: "shop" follows the business's own colour, "custom" uses customColor */
+  palette: z.enum(PALETTES).default("shop"),
+  customColor: hexColor.default("#0f766e"),
 });
 export type Appearance = z.infer<typeof appearanceInput>;
 
@@ -62,7 +68,7 @@ export const TAX_KEY = "documents.tax";
 export const DEFAULT_RECEIPT: ReceiptSettings = { headerAr: "", headerEn: "", footerAr: "", footerEn: "", paper: "80", showCashier: true, showOtherLanguage: true, showRate: true };
 export const DEFAULT_PREFIXES: Prefixes = { sale: "", return: "R-", quote: "Q-", invoice: "INV-", purchase: "P-", purchaseOrder: "PO-", purchaseReturn: "PR-", supplierPayment: "SP-" };
 export const DEFAULT_TAX: TaxSettings = { enabled: false, nameAr: "ض.ق.م", nameEn: "VAT", rateBp: 1100, taxNumber: "" };
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "normal", compactMenu: false };
+export const DEFAULT_APPEARANCE: Appearance = { theme: "system", textSize: "normal", compactMenu: false, palette: "shop", customColor: "#0f766e" };
 
 /** The part of a tax-inclusive amount that is tax, rounded to the minor unit. */
 export function includedTax(amount: number, rateBp: number): number {

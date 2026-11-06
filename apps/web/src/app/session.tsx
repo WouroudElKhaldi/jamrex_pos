@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MeDto, PermissionKey } from "@pos/shared";
 import { api, ApiFailure, setApiBranch } from "@/lib/api";
 import { dropDevicePush } from "@/lib/pwa";
-import { applyAppearance } from "./theme";
+import { applyAppearance, setShopColor } from "./theme";
 
 const BRANCH_KEY = "pos.branch";
 
@@ -22,15 +22,6 @@ setApiBranch(localStorage.getItem(BRANCH_KEY));
 
 export const meQuery = { queryKey: ["me"], queryFn: () => api.get<MeDto>("/auth/me"), retry: false, staleTime: 60_000 } as const;
 
-/** Chooses black or white text for the store's brand colour (WCAG relative luminance). */
-function inkFor(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#0f172a" : "#ffffff";
-}
-
 export function useMeQuery() {
   return useQuery(meQuery);
 }
@@ -39,9 +30,7 @@ export function SessionProvider({ me, children }: { me: MeDto; children: ReactNo
   const qc = useQueryClient();
 
   useEffect(() => {
-    const root = document.documentElement.style;
-    root.setProperty("--brand", me.business.brandColor);
-    root.setProperty("--brand-ink", inkFor(me.business.brandColor));
+    setShopColor(me.business.brandColor);
     document.title = `${me.business.nameEn} · POS`;
   }, [me.business.brandColor, me.business.nameEn]);
 
