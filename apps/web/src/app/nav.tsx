@@ -19,6 +19,7 @@ import {
   Landmark,
   LayoutDashboard,
   ListChecks,
+  Map as MapIcon,
   MapPin,
   Package,
   PackagePlus,
@@ -28,6 +29,7 @@ import {
   Receipt,
   ReceiptText,
   RotateCcw,
+  Route,
   ScrollText,
   ShieldCheck,
   ShoppingBag,
@@ -146,6 +148,15 @@ export function useNav(): NavSection[] {
         { to: "/price-lists", label: m.priceLists, icon: <Tags className={i} />, soon: 2 },
         { to: "/discounts", label: m.discounts, icon: <Percent className={i} />, soon: 2 },
         { to: "/coupons", label: m.coupons, icon: <BadgePercent className={i} />, soon: 2 },
+      ],
+    },
+    {
+      key: "field",
+      title: m.sections.field,
+      items: [
+        { to: "/trip", label: m.myTrip, icon: <Route className={i} />, anyOf: ["vans.track_self"] },
+        { to: "/vans/map", label: m.vanMap, icon: <MapIcon className={i} />, anyOf: ["vans.view_map"] },
+        { to: "/vans", label: m.vans, icon: <Truck className={i} />, anyOf: ["vans.manage", "vans.view_map"] },
       ],
     },
     {

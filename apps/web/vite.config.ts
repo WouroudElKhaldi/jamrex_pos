@@ -17,7 +17,8 @@ export default defineConfig({
     port: 3100,
     strictPort: true,
     // same origin as production (Caddy serves /api from the API), so cookies stay SameSite=Strict
-    proxy: { "/api": { target: "http://127.0.0.1:3101", changeOrigin: false } },
+    // ws: the live van tracking socket (/api/vans/socket) goes through the same proxy
+    proxy: { "/api": { target: "http://127.0.0.1:3101", changeOrigin: false, ws: true } },
   },
   build: { sourcemap: false, target: "es2022" },
 });

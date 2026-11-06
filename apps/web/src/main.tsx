@@ -39,6 +39,10 @@ import { LabelsPage } from "./features/labels/LabelsPage";
 import { SalesByItemPage } from "./features/reports/SalesByItemPage";
 import { BestSellersPage } from "./features/reports/BestSellersPage";
 import { StockHistoryPage } from "./features/reports/StockHistoryPage";
+import { TripPage } from "./features/vans/TripPage";
+import { VanMapPage } from "./features/vans/VanMapPage";
+import { VansPage } from "./features/vans/VansPage";
+import { TripPathPage } from "./features/vans/TripPathPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -102,6 +106,10 @@ const router = createBrowserRouter([
               { path: "/reports/sales", element: <RequirePermission anyOf={["reports.sales"]}><SalesByItemPage /></RequirePermission> },
               { path: "/reports/best-sellers", element: <RequirePermission anyOf={["reports.sales"]}><BestSellersPage /></RequirePermission> },
               { path: "/reports/stock-history", element: <RequirePermission anyOf={["reports.stock"]}><StockHistoryPage /></RequirePermission> },
+              { path: "/trip", element: <RequirePermission anyOf={["vans.track_self"]}><TripPage /></RequirePermission> },
+              { path: "/vans/map", element: <RequirePermission anyOf={["vans.view_map"]}><VanMapPage /></RequirePermission> },
+              { path: "/vans", element: <RequirePermission anyOf={["vans.manage", "vans.view_map"]}><VansPage /></RequirePermission> },
+              { path: "/vans/trips/:id", element: <RequirePermission anyOf={["vans.view_map"]}><TripPathPage /></RequirePermission> },
               { path: "/account", element: <AccountPage /> },
               { path: "*", element: <DashboardPage /> },
             ],
