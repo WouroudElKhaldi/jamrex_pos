@@ -98,7 +98,7 @@ export function CashPage() {
   );
 }
 
-const ROWS = ["opening", "sales", "change", "refunds", "expenses", "otherIncome", "transfersIn", "transfersOut", "countDiff"] as const;
+const ROWS = ["opening", "sales", "change", "refunds", "expenses", "otherIncome", "debtPayments", "transfersIn", "transfersOut", "countDiff"] as const;
 
 function ShiftCard({ shift, places, onAction }: { shift: ShiftDto; places: CashPlaceDto[]; onAction(s: SheetKind): void }) {
   const { t, f, pick, ago } = useI18n();

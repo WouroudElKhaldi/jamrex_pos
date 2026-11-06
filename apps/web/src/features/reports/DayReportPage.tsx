@@ -12,7 +12,7 @@ import { Badge, Card, PageHeader, Spinner } from "@/ui/layout";
 import { useMajor } from "@/ui/export";
 
 const today = () => new Intl.DateTimeFormat("en-CA").format(new Date());
-const ROWS = ["sales", "change", "refunds", "expenses", "otherIncome", "transfers", "differences", "net"] as const;
+const ROWS = ["sales", "change", "refunds", "expenses", "otherIncome", "debtPayments", "transfers", "differences", "net"] as const;
 
 /** The Z-report: one day, one branch, computed from the ledgers (so it never disagrees with them). */
 export function DayReportPage() {

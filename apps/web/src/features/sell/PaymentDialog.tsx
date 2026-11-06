@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
-import { changePlans, fromBase, paymentState, roundToStep, type PricedCurrency, type SaleDto } from "@pos/shared";
+import { changePlans, creditRoom, fromBase, paymentState, roundToStep, withinLimit, type CustomerDto, type PricedCurrency, type SaleDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useErrorText } from "@/lib/errors";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
-import { Button, Input } from "@/ui/controls";
+import { useSession } from "@/app/session";
+import { Button, Input, Switch } from "@/ui/controls";
 import { Alert, Sheet } from "@/ui/layout";
+import { CustomerPicker } from "../customers/CustomerPicker";
 import type { Cart } from "./cart";
 
 /** Quick-cash buttons per currency, in minor units. */
@@ -24,8 +26,11 @@ const QUICK: Record<string, number[]> = {
  */
 export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Cart; currencies: PricedCurrency[]; onPaid(sale: SaleDto): void; onClose(): void }) {
   const { t, f, pick } = useI18n();
+  const { me, can } = useSession();
   const money = useMoney();
   const err = useErrorText();
+  const [customer, setCustomer] = useState<CustomerDto | null>(null);
+  const [onAccount, setOnAccount] = useState(false);
   const base = currencies.find((c) => c.code === money.base?.code) ?? currencies[0]!;
   const [text, setText] = useState<Record<string, string>>({});
   const [changeKind, setChangeKind] = useState<string | undefined>();
@@ -47,7 +52,12 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
   }, [text, currencies, money]);
 
   const total = cart.priced.total;
-  const state = tendered ? paymentState({ totalBase: total, baseMinorUnits: base.minorUnits, currencies, tendered }) : null;
+  // on account: whatever isn't handed over stays on the customer's account, to the nearest cent
+  const owedNow = tendered ? paymentState({ totalBase: total, baseMinorUnits: base.minorUnits, currencies, tendered }) : null;
+  const credit = onAccount && customer && owedNow?.balanceBase.isPositive() ? Math.min(total, Number(owedNow.balanceBase.round())) : 0;
+  const room = customer ? creditRoom(customer.creditLimit, customer.balance) : 0;
+  const creditProblem = credit > room ? t.fieldErrors.credit_limit : !withinLimit(me.permissions["sell.credit"], credit) && credit > 0 ? t.fieldErrors.credit_over_own_limit : null;
+  const state = tendered ? paymentState({ totalBase: total - credit, baseMinorUnits: base.minorUnits, currencies, tendered }) : null;
   const plans = state ? changePlans(state.changeBase, currencies, base.code, base.minorUnits) : [];
   const plan = plans.find((p) => p.kind === changeKind) ?? plans[0];
   const paidUp = !!state && !state.balanceBase.isPositive();
@@ -59,6 +69,8 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
         lines: cart.lines.map((l) => ({ packId: l.packId, qty: l.qty, discountBp: l.discountBp })),
         discountBp: cart.discountBp,
         customerName: cart.customerName.trim(),
+        customerId: customer?.id,
+        creditAmount: credit,
         priceList: cart.priceList,
         tendered,
         changeKind: plan?.kind,
@@ -87,7 +99,7 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
           <Button variant="secondary" onClick={onClose}>
             {t.app.cancel}
           </Button>
-          <Button size="lg" icon={<CheckCircle2 className="size-5" />} onClick={() => pay.mutate()} loading={pay.isPending} disabled={!paidUp || !tendered}>
+          <Button size="lg" icon={<CheckCircle2 className="size-5" />} onClick={() => pay.mutate()} loading={pay.isPending} disabled={!paidUp || !tendered || !!creditProblem}>
             {t.sell.done}
           </Button>
         </>
@@ -97,7 +109,7 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
         className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (paidUp && tendered && !pay.isPending) pay.mutate();
+          if (paidUp && tendered && !creditProblem && !pay.isPending) pay.mutate();
         }}
       >
         {pay.isError && <Alert>{err.message(pay.error)}{err.field(pay.error, "tendered") ? ` · ${err.field(pay.error, "tendered")}` : ""}</Alert>}
@@ -116,10 +128,24 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
           </div>
         </div>
 
+        {can("customers.view") && (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium text-ink">{t.sell.customer}</p>
+            <CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (!c) setOnAccount(false); }} />
+            {customer && can("sell.credit") && (
+              <>
+                <Switch checked={onAccount} onChange={setOnAccount} label={t.customers.restOnAccount} disabled={room === 0} />
+                <p className="text-xs text-ink-3">{room > 0 ? f(t.customers.roomLeft, { room: money.format(room) }) : t.customers.cashOnly}</p>
+                {credit > 0 && <Alert tone={creditProblem ? "danger" : "warn"}>{t.customers.onAccount}: {money.format(credit)}{creditProblem ? ` · ${creditProblem}` : ""}</Alert>}
+              </>
+            )}
+          </div>
+        )}
+
         {currencies.map((c, i) => (
           <div key={c.code} className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <label className="w-40 shrink-0 text-sm font-medium text-ink" htmlFor={`tender-${c.code}`}>
+            <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <label className="w-full shrink-0 text-sm font-medium text-ink sm:w-40" htmlFor={`tender-${c.code}`}>
                 {f(t.sell.received, { currency: pick(money.byCode.get(c.code)!) })}
               </label>
               <Input
@@ -129,13 +155,13 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
                 onChange={(e) => setText({ ...text, [c.code]: e.target.value })}
                 inputMode="decimal"
                 dir="ltr"
-                className="h-12 text-xl font-semibold"
+                className="h-12 min-w-0 flex-1 text-xl font-semibold"
               />
               <Button type="button" variant="secondary" onClick={() => exact(c)}>
                 {t.sell.exact}
               </Button>
             </div>
-            <div className="flex flex-wrap gap-1.5 ps-42">
+            <div className="flex flex-wrap gap-1.5 sm:ps-42">
               {(QUICK[c.code] ?? []).map((q) => (
                 <button key={q} type="button" onClick={() => add(c.code, q)} className="rounded-lg border border-line px-3 py-1.5 text-sm tabular-nums text-ink-2 hover:border-brand hover:text-ink">
                   +{money.format(q, c.code)}

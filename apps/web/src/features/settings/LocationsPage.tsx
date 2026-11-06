@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Car, MapPin, Plus, Store, Warehouse } from "lucide-react";
-import type { LocationDto, LocationInput } from "@pos/shared";
+import type { EmployeeDto, LocationDto, LocationInput } from "@pos/shared";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { useI18n } from "@/i18n/i18n";
@@ -33,7 +33,7 @@ export function LocationsPage() {
         subtitle={t.morePages.locationsSubtitle}
         actions={
           canEdit && (
-            <Button icon={<Plus className="size-4" />} onClick={() => setDraft({ kind: "BACKROOM", nameAr: "", nameEn: "", isSalesDefault: false, active: true })}>
+            <Button icon={<Plus className="size-4" />} onClick={() => setDraft({ kind: "BACKROOM", nameAr: "", nameEn: "", isSalesDefault: false, employeeId: null, active: true })}>
               {t.morePages.addLocation}
             </Button>
           )
@@ -74,14 +74,16 @@ export function LocationsPage() {
 
 function LocationEditor({ branchId, draft, onClose }: { branchId: string; draft: Draft; onClose(): void }) {
   const { t } = useI18n();
+  const { can } = useSession();
   const err = useErrorText();
   const toast = useToast();
   const qc = useQueryClient();
   const [d, setD] = useState<Draft>(draft);
+  const staff = useQuery({ queryKey: ["employees"], queryFn: () => api.get<EmployeeDto[]>("/employees"), enabled: d.kind === "VAN" && can("staff.view") });
   const save = useMutation({
     mutationFn: () => {
       const { id, ...body } = d;
-      const input: LocationInput = { kind: body.kind, nameAr: body.nameAr, nameEn: body.nameEn, isSalesDefault: body.isSalesDefault, active: body.active };
+      const input: LocationInput = { kind: body.kind, nameAr: body.nameAr, nameEn: body.nameEn, isSalesDefault: body.isSalesDefault, employeeId: body.kind === "VAN" ? body.employeeId : null, active: body.active };
       return id ? api.put<LocationDto>(`/branches/${branchId}/locations/${id}`, input) : api.post<LocationDto>(`/branches/${branchId}/locations`, input);
     },
     onSuccess: async () => {
@@ -120,6 +122,18 @@ function LocationEditor({ branchId, draft, onClose }: { branchId: string; draft:
         <Field label={t.settings.nameEn} error={err.field(save.error, "nameEn")}>
           {(p) => <Input {...p} value={d.nameEn} onChange={(e) => setD({ ...d, nameEn: e.target.value })} dir="ltr" />}
         </Field>
+        {d.kind === "VAN" && can("staff.view") && (
+          <Field label={t.morePages.vanRep} hint={t.morePages.vanRepHint} error={err.field(save.error, "employeeId")}>
+            {(p) => (
+              <Select {...p} value={d.employeeId ?? ""} onChange={(e) => setD({ ...d, employeeId: e.target.value || null })}>
+                <option value="">{t.app.none}</option>
+                {(staff.data ?? []).filter((s) => s.active).map((s) => (
+                  <option key={s.id} value={s.id}>{s.displayName}</option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         <div className="flex flex-col gap-1">
           <Switch checked={d.isSalesDefault} onChange={(isSalesDefault) => setD({ ...d, isSalesDefault })} label={t.morePages.salesDefault} disabled={draft.isSalesDefault} />
           <p className="text-xs text-ink-3">{t.morePages.salesDefaultHint}</p>
