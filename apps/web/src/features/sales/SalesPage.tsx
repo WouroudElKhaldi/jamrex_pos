@@ -12,7 +12,7 @@ import { Button, Field, Input, Select } from "@/ui/controls";
 import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
 import { ReceiptView } from "../sell/Receipt";
-import { useMajor } from "@/ui/export";
+import { useMajor, stamp } from "@/ui/export";
 
 const today = () => new Intl.DateTimeFormat("en-CA").format(new Date());
 
@@ -35,13 +35,12 @@ export function SalesPage() {
     queryFn: () => api.get<SaleDto[]>(number ? `/sales?number=${encodeURIComponent(number)}` : `/sales?from=${day}&to=${day}`),
   });
 
-  const { dateTime: exDate } = useI18n();
   const exMajor = useMajor();
   // one row per sold line, with the receipt's details, so totals per item or cashier are one pivot away
   const exportRows = () => [
     [t.exporting.number, t.exporting.date, t.sell.cashier, t.sell.customer, t.stockPages.item, t.sell.qty, t.sell.unitPrice, `${t.sell.discount} %`, t.sell.total, t.exporting.status],
     ...(sales.data ?? []).flatMap((s) =>
-      s.lines.map((l) => [s.number, exDate(s.at), s.employeeName, s.customerName, locale === "ar" ? l.nameAr : l.nameEn, l.qty, exMajor(l.unitPrice), l.discountBp / 100, exMajor(l.lineTotal), s.voided ? t.sales.voided : ""]),
+      s.lines.map((l) => [s.number, stamp(s.at), s.employeeName, s.customerName, locale === "ar" ? l.nameAr : l.nameEn, l.qty, exMajor(l.unitPrice), l.discountBp / 100, exMajor(l.lineTotal), s.voided ? t.sales.voided : ""]),
     ),
   ];
 

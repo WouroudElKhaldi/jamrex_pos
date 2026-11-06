@@ -12,7 +12,7 @@ import { Alert, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout
 import { useToast } from "@/ui/toast";
 import { useAmountForm } from "../cash/CashSheets";
 import { usePeriod, usePlaceName, usePlaces } from "./shared";
-import { useMajor } from "@/ui/export";
+import { useMajor, stamp } from "@/ui/export";
 
 /** Money moved between places: takings to the safe, safe to head office, safe to bank… */
 export function MoneyTransfersPage() {
@@ -30,7 +30,7 @@ export function MoneyTransfersPage() {
   const exMajor = useMajor();
   const exportRows = () => [
     [t.exporting.date, t.finance.from, t.finance.to, t.exporting.amount, t.exporting.currency, t.exporting.by, t.exporting.note],
-    ...rows.map((r) => [dateTime(r.at), placeName(r.fromPlaceId), placeName(r.toPlaceId), exMajor(r.amount, r.currency), r.currency, r.actorName, r.note]),
+    ...rows.map((r) => [stamp(r.at), placeName(r.fromPlaceId), placeName(r.toPlaceId), exMajor(r.amount, r.currency), r.currency, r.actorName, r.note]),
   ];
 
   return (

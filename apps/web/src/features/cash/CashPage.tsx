@@ -12,7 +12,7 @@ import { Button } from "@/ui/controls";
 import { Badge, Card, PageHeader, Spinner } from "@/ui/layout";
 import { PaymentSheet } from "../payments/PaymentSheet";
 import { CountSheet, HandOverSheet, IncomeSheet } from "./CashSheets";
-import { useMajor } from "@/ui/export";
+import { useMajor, stamp } from "@/ui/export";
 
 type SheetKind = "open" | "close" | "expense" | "income" | "handOver" | null;
 
@@ -25,7 +25,7 @@ export function CashPage() {
   const drawers = places.data?.filter((p) => p.kind === "DRAWER" && p.active) ?? [];
 
   const exMajor = useMajor();
-  const { pick: exPick, dateTime: exDate } = useI18n();
+  const { pick: exPick } = useI18n();
   // every closed shift with its counted, expected and variance per currency
   const exportRows = async () => {
     const shifts = await api.get<ShiftDto[]>("/cash/shifts");
@@ -34,14 +34,14 @@ export function CashPage() {
       return p ? exPick(p) : "";
     };
     return [
-      [t.exporting.number, t.exporting.by, t.finance.account, t.exporting.date, t.exporting.time, t.exporting.currency, t.cash.counted, t.cash.expected, t.cash.variance],
+      [t.exporting.number, t.exporting.by, t.finance.account, t.exporting.opened, t.exporting.closed, t.exporting.currency, t.cash.counted, t.cash.expected, t.cash.variance],
       ...shifts.flatMap((s) =>
         (s.closing ?? [{ currency: "", counted: null as number | null, expected: null as number | null, variance: null as number | null }]).map((c) => [
           s.number,
           s.employeeName,
           placeName(s.cashPlaceId),
-          exDate(s.openedAt),
-          s.closedAt ? exDate(s.closedAt) : t.dayReport.open,
+          stamp(s.openedAt),
+          s.closedAt ? stamp(s.closedAt) : t.dayReport.open,
           c.currency,
           c.counted == null ? null : exMajor(c.counted, c.currency),
           c.expected == null ? null : exMajor(c.expected, c.currency),

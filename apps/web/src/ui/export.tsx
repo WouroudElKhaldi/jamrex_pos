@@ -28,13 +28,21 @@ export function useMajor(): (minor: number | null | undefined, code?: string) =>
   return (minor, code) => (minor == null ? null : minor / 10 ** ((code ? money.byCode.get(code) : money.base)?.minorUnits ?? 2));
 }
 
+/** A date and time Excel can sort and filter: "2026-11-06 14:05" in this computer's time zone. */
+export function stamp(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 /** Every page of a cursor-paged list (export wants all rows, not just what is on screen). */
 export async function fetchAllPages<T>(path: string, max = 50_000): Promise<T[]> {
   const out: T[] = [];
   let cursor: string | null = null;
   do {
     const sep = path.includes("?") ? "&" : "?";
-    const page: Page<T> = await api.get<Page<T>>(`${path}${sep}limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    const page: Page<T> = await api.get<Page<T>>(`${path}${sep}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
     out.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor && out.length < max);
