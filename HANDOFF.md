@@ -42,18 +42,28 @@ Phase 1 so far:
 - Till (`/sell`, full-screen): scanning, cart, discounts, holds, split payment in USD/LBP with change, receipt and gift receipt printing.
 - Sales list with void and returns, end-of-day (Z) report.
 - Menu in sections like the reference POS; pages still to come show "soon".
-- **This session:** stock movements API (`GET /stock/movements`), location create/edit API, and new pages:
-  `/inventory/low`, `/inventory/receipts`, `/inventory/adjustments` (incl. damaged with loss at cost), `/inventory/transfers`,
-  `/inventory/counts`, `/products/categories`, `/settings/locations`, `/sales/returns`. Removed the sparkles card and glow blobs. Sidebar always visible.
+- Stock pages: `/inventory/low`, `/inventory/receipts`, `/inventory/adjustments` (damaged with loss at cost), `/inventory/transfers`,
+  `/inventory/counts`, `/products/categories`, `/settings/locations`, `/sales/returns`. Sidebar always visible; no "AI-looking" decoration.
+- Finance (2026-11-06): income table + API (`/cash/income`, income categories), cash places create/edit, opening balances,
+  transfer history, statements with running balance (`apps/api/src/modules/cash/finance.service.ts`). Transfer rights tightened
+  (bank/wallet/owner need cash.safe + cash.pay_other; a drawer without cash.safe can only hand over to the safe).
+  Pages `/finance/categories`, `/finance/income`, `/finance/transfers`, `/finance/accounts`, `/finance/statement`: all checked in the browser.
+- Barcode labels `/labels`: Code 128 encoder in `packages/shared/src/text/code128.ts` (6 tests pass), thermal 50×30 / 38×25 and A4 3×8.
+  Preview checked in the browser (item added, barcode + price render). NOT yet test-printed or scanned with a real scanner.
+
+## Git
+
+History was rewritten on 2026-11-06 at the owner's request: only `wouroudelkhaldi`, no co-author lines, small commits.
+Everything up to the finance and labels pages is committed; the working tree is clean.
+The owner's global `commit-msg` hook rejects any AI attribution in commit messages (and now runs correctly). Never bypass it.
 
 ## Next, in order
 
-1. Barcode labels page `/labels` (Code128 encoder, print CSS, choose items and copies).
-2. Finance: expense categories `/finance/categories`, income + income categories `/finance/income` (needs API), money transfers list `/finance/transfers`, accounts `/finance/accounts` (places, balances, opening balances), statement `/finance/statement` (running balance per place).
-3. Reports: `/reports/sales` (by item), `/reports/best-sellers`, `/reports/stock-history`, later margin by month.
-4. Dashboard rebuilt around today (sales, cash, low stock, rate status).
-5. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
-6. Phase 2: customers, suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
+1. Test-print a label and scan it with a real scanner.
+2. Reports: `/reports/sales` (by item), `/reports/best-sellers`, `/reports/stock-history`, later margin by month.
+3. Dashboard rebuilt around today (sales, cash, low stock, rate status).
+4. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
+5. Phase 2: customers, suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
 
 When a "soon" page gets built, remove its `soon` flag in `src/app/nav.tsx` and add the route in `src/main.tsx`.
 
@@ -64,3 +74,5 @@ When a "soon" page gets built, remove its `soon` flag in `src/app/nav.tsx` and a
 - New money/stock/audit tables need the append-only trigger and REVOKE in their migration.
 - Write Python helper scripts to the scratchpad and run them with `python -I`; long inline heredocs trip the shell safety check.
 - The dev test-account table is in `dev/README.md` (local dev database only).
+- In Git Bash, set `MSYS_NO_PATHCONV=1` before passing `/route` arguments to scripts, or they turn into Windows paths.
+- After a Prisma schema change: stop the API, `npm run db:deploy -w @pos/api`, `npx prisma generate` in apps/api, start it again (Windows locks the engine file).
