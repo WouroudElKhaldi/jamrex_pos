@@ -256,7 +256,7 @@ export interface GoodsReceiptDto {
   note: string;
   actorName: string;
   at: string;
-  lines: { itemId: string; packId: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number }[];
+  lines: { itemId: string; nameAr: string; nameEn: string; packId: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number }[];
 }
 
 export interface StockCountDto {
@@ -457,4 +457,23 @@ export interface DayReportDto {
   topItems: { itemId: string; nameAr: string; nameEn: string; qtyBase: number; amount: number }[];
   /** sales per hour of the day (store time), for the busiest-hours chart */
   byHour: { hour: number; count: number; total: number }[];
+}
+
+/** One stock movement with what a list needs to show it. */
+export interface StockMovementDto {
+  id: string;
+  at: string;
+  kind: string;
+  reason: string;
+  note: string;
+  form: "SEALED" | "LOOSE";
+  qtyBase: number;
+  /** cost of one base unit at the time, milli-minor units */
+  unitCostMilli: number | null;
+  locationId: string;
+  item: { id: string; code: string; nameAr: string; nameEn: string; sizeAr: string; sizeEn: string; variantAr: string; variantEn: string };
+  groupId: string | null;
+  refType: string | null;
+  refId: string | null;
+  actorName: string;
 }
