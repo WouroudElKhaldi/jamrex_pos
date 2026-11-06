@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { amountFilter, dayFilter, id, optionalText, pageNumber, textFilter } from "./common.js";
+import { amountFilter, dayFilter, id, optionalText, pageNumber, pagedQuery, textFilter } from "./common.js";
 
 export const stockForm = z.enum(["SEALED", "LOOSE"]);
 export type StockForm = z.infer<typeof stockForm>;
@@ -106,3 +106,29 @@ export const locationInput = z.object({
   active: z.boolean().default(true),
 });
 export type LocationInput = z.infer<typeof locationInput>;
+
+/** Goods received, a page at a time, newest first. */
+export const receiptsQuery = z.object({
+  ...pagedQuery,
+  from: dayFilter,
+  to: dayFilter,
+  number: z.coerce.number().int().min(1).optional(),
+  source: textFilter,
+  reference: textFilter,
+  actor: textFilter,
+  /** an item's name, code or barcode text: receipts with a line of it */
+  item: textFilter,
+  locationId: id.optional(),
+});
+export type ReceiptsQuery = z.infer<typeof receiptsQuery>;
+
+/** Stocktakes, a page at a time, newest first. */
+export const countsQuery = z.object({
+  ...pagedQuery,
+  from: dayFilter,
+  to: dayFilter,
+  status: z.enum(["OPEN", "APPROVED", "CANCELLED"]).optional(),
+  locationId: id.optional(),
+  actor: textFilter,
+});
+export type CountsQuery = z.infer<typeof countsQuery>;

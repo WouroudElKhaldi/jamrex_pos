@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ItemDto, LocationDto, StockCountDto } from "@pos/shared";
+import type { ItemDto, LocationDto, Page, StockCountDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useErrorText } from "@/lib/errors";
@@ -21,8 +21,8 @@ export function CountSheet({ locations, onClose }: { locations: LocationDto[]; o
   const err = useErrorText();
   const toast = useToast();
   const qc = useQueryClient();
-  const counts = useQuery({ queryKey: ["stock-counts"], queryFn: () => api.get<StockCountDto[]>("/stock/counts") });
-  const openCount = counts.data?.find((c) => c.status === "OPEN");
+  const counts = useQuery({ queryKey: ["stock-counts", "open"], queryFn: () => api.get<Page<StockCountDto>>("/stock/counts?status=OPEN&limit=1") });
+  const openCount = counts.data?.items[0];
   const [locationId, setLocationId] = useState(locations.find((l) => l.isSalesDefault)?.id ?? locations[0]?.id ?? "");
 
   const refresh = () => qc.invalidateQueries({ queryKey: ["stock-counts"] });

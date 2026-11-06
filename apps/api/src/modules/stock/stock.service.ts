@@ -7,6 +7,8 @@ import {
   withinLimit,
   type AdjustInput,
   type CountLineInput,
+  type CountsQuery,
+  type ReceiptsQuery,
   type GoodsReceiptDto,
   type MovementsQuery,
   type MovementsPageDto,
@@ -294,10 +296,24 @@ export class StockService {
     };
   }
 
-  async receipts(): Promise<GoodsReceiptDto[]> {
+  async receipts(q: ReceiptsQuery): Promise<Page<GoodsReceiptDto>> {
     const { branchId } = this.ctx();
-    const rows = await this.db.goodsReceipt.findMany({ where: { branchId }, orderBy: { number: "desc" }, take: 50, include: { lines: true } });
-    return Promise.all(rows.map((r) => this.receipt(r.id)));
+    const tokens = q.item ? normalizeSearch(q.item).split(" ").filter(Boolean).slice(0, 8) : [];
+    const itemIds = tokens.length ? (await this.db.item.findMany({ where: { AND: tokens.map((t) => ({ searchText: { contains: t } })) }, select: { id: true } })).map((i) => i.id) : null;
+    const where: Prisma.GoodsReceiptWhereInput = {
+      branchId,
+      ...(q.from || q.to ? { at: { ...(q.from ? { gte: dayStart(q.from) } : {}), ...(q.to ? { lt: dayAfter(q.to) } : {}) } } : {}),
+      ...(q.number ? { number: q.number } : {}),
+      ...(q.source ? { source: { contains: q.source, mode: "insensitive" } } : {}),
+      ...(q.reference ? { reference: { contains: q.reference, mode: "insensitive" } } : {}),
+      ...(q.actor ? { actorName: { contains: q.actor, mode: "insensitive" } } : {}),
+      AND: [...(itemIds ? [{ lines: { some: { itemId: { in: itemIds } } } }] : []), ...(q.locationId ? [{ lines: { some: { locationId: q.locationId } } }] : [])],
+    };
+    const [rows, total] = await Promise.all([
+      this.db.goodsReceipt.findMany({ where, orderBy: { number: "desc" }, skip: (q.page - 1) * q.limit, take: q.limit, select: { id: true } }),
+      this.db.goodsReceipt.count({ where }),
+    ]);
+    return { items: await Promise.all(rows.map((r) => this.receipt(r.id))), nextCursor: null, total };
   }
 
   // ───────────── adjustments, transfers, cartons ─────────────
@@ -386,10 +402,20 @@ export class StockService {
     };
   }
 
-  async counts(): Promise<StockCountDto[]> {
+  async counts(q: CountsQuery): Promise<Page<StockCountDto>> {
     const { branchId } = this.ctx();
-    const rows = await this.db.stockCount.findMany({ where: { branchId }, orderBy: { startedAt: "desc" }, take: 30, select: { id: true } });
-    return Promise.all(rows.map((r) => this.countDto(r.id)));
+    const where: Prisma.StockCountWhereInput = {
+      branchId,
+      ...(q.from || q.to ? { startedAt: { ...(q.from ? { gte: dayStart(q.from) } : {}), ...(q.to ? { lt: dayAfter(q.to) } : {}) } } : {}),
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.locationId ? { locationId: q.locationId } : {}),
+      ...(q.actor ? { OR: [{ startedBy: { contains: q.actor, mode: "insensitive" } }, { approvedBy: { contains: q.actor, mode: "insensitive" } }] } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.db.stockCount.findMany({ where, orderBy: { startedAt: "desc" }, skip: (q.page - 1) * q.limit, take: q.limit, select: { id: true } }),
+      this.db.stockCount.count({ where }),
+    ]);
+    return { items: await Promise.all(rows.map((r) => this.countDto(r.id))), nextCursor: null, total };
   }
 
   async startCount(locationId: string, note: string): Promise<StockCountDto> {

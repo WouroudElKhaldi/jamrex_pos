@@ -96,21 +96,41 @@ function PickThenAct({ title, locations, onClose }: { title: string; locations: 
 // ───────────── goods received ─────────────
 
 export function ReceiptsPage() {
-  const { t, f, locale, number, dateTime } = useI18n();
+  const { t, f, locale, number, dateTime, pick } = useI18n();
   const { can } = useSession();
   const money = useMoney();
   const locations = useLocations();
   const locName = useLocName(locations);
   const [open, setOpen] = useState<GoodsReceiptDto | null>(null);
   const [receiving, setReceiving] = useState(false);
-  const receipts = useQuery({ queryKey: ["stock-receipts"], queryFn: () => api.get<GoodsReceiptDto[]>("/stock/receipts") });
   const total = (r: GoodsReceiptDto) => r.lines.reduce((s, l) => s + (costOf(l.qtyBase, l.unitCostMilli) ?? 0), 0);
+  const filters = useMemo<Filter<GoodsReceiptDto>[]>(
+    () => [
+      { key: "item", label: t.stockPages.item, kind: "text" },
+      { key: "at", label: t.stockPages.date, kind: "date" },
+      { key: "number", label: "#", kind: "text", digits: true },
+      { key: "source", label: t.inventory.source, kind: "text" },
+      { key: "reference", label: t.inventory.reference, kind: "text" },
+      { key: "locationId", label: t.inventory.location, kind: "select", options: locations.map((l) => ({ value: l.id, label: pick(l) })) },
+      { key: "actor", label: t.stockPages.by, kind: "text" },
+    ],
+    [t, locations, pick],
+  );
+  const { list, query } = useServerList<GoodsReceiptDto>({ key: "stock-receipts", path: "/stock/receipts", filters });
+  const columns: Column<GoodsReceiptDto>[] = [
+    { key: "number", header: "#", primary: true, cell: (r) => <span className="font-semibold tabular-nums text-ink">{number(r.number)} · {r.source || "—"}</span> },
+    { key: "at", header: t.stockPages.date, cell: (r) => <span className="whitespace-nowrap">{dateTime(r.at)}</span> },
+    { key: "lines", header: t.exporting.pack, cell: (r) => f(t.stockPages.lines, { n: number(r.lines.length) }) },
+    { key: "reference", header: t.inventory.reference, cell: (r) => <span dir="ltr">{r.reference || "—"}</span> },
+    { key: "by", header: t.stockPages.by, cell: (r) => r.actorName },
+    { key: "cost", header: t.stockPages.cost, align: "end", cell: (r) => <span className="font-semibold tabular-nums text-ink">{money.format(total(r))}</span> },
+  ];
 
   const exMajor = useMajor();
-  // one row per received line
-  const exportRows = () => [
+  // one row per received line, everything the filters match
+  const exportRows = async () => [
     [t.exporting.number, t.stockPages.date, t.inventory.source, t.inventory.reference, t.stockPages.item, t.inventory.qtyPacks, t.inventory.qtyUnits, t.inventory.location, t.stockPages.cost, t.stockPages.by, t.stockPages.note],
-    ...(receipts.data ?? []).flatMap((r) =>
+    ...(await fetchAllPages<GoodsReceiptDto>(`/stock/receipts?${query()}`)).flatMap((r) =>
       r.lines.map((l) => [r.number, stamp(r.at), r.source, r.reference, locale === "ar" ? l.nameAr : l.nameEn, l.qtyPacks, l.qtyBase, locName(l.locationId), exMajor(costOf(l.qtyBase, l.unitCostMilli)), r.actorName, r.note]),
     ),
   ];
@@ -122,41 +142,8 @@ export function ReceiptsPage() {
         subtitle={t.stockPages.receiptsSubtitle}
         actions={can("stock.receive") && <Button icon={<PackagePlus className="size-4" />} onClick={() => setReceiving(true)}>{t.inventory.receive}</Button>}
       />
-      {receipts.isPending ? (
-        <Spinner />
-      ) : !receipts.data?.length ? (
-        <EmptyState icon={<PackagePlus className="size-6" />} title={t.stockPages.noReceipts} />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-2 text-xs text-ink-3">
-              <tr>
-                <th className="px-4 py-3 text-start font-medium">#</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.date}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.inventory.source}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.inventory.reference}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.by}</th>
-                <th className="px-4 py-3 text-end font-medium">{t.stockPages.cost}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {receipts.data.map((r) => (
-                <tr key={r.id} onClick={() => setOpen(r)} className="cursor-pointer hover:bg-surface-2">
-                  <td className="px-4 py-3 font-semibold tabular-nums text-ink">{number(r.number)}</td>
-                  <td className="px-4 py-3 text-ink-2">{dateTime(r.at)}</td>
-                  <td className="px-4 py-3">
-                    <p className="text-ink">{r.source || "—"}</p>
-                    <p className="text-xs text-ink-3">{f(t.stockPages.lines, { n: number(r.lines.length) })}</p>
-                  </td>
-                  <td className="px-4 py-3 text-ink-2" dir="ltr">{r.reference || "—"}</td>
-                  <td className="px-4 py-3 text-ink-2">{r.actorName}</td>
-                  <td className="px-4 py-3 text-end font-semibold tabular-nums text-ink">{money.format(total(r))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+      <FilterBar list={list} />
+      <DataTable list={list} columns={columns} rowKey={(r) => r.id} onRow={(r) => setOpen(r)} emptyIcon={<PackagePlus className="size-6" />} empty={t.stockPages.noReceipts} />
 
       {open && (
         <Sheet open onClose={() => setOpen(null)} title={f(t.stockPages.receiptNo, { n: number(open.number) })} wide>
@@ -406,13 +393,23 @@ export function TransfersPage() {
 const STATUS_TONE = { OPEN: "warn", APPROVED: "ok", CANCELLED: "neutral" } as const;
 
 export function CountsPage() {
-  const { t, f, locale, number, dateTime } = useI18n();
+  const { t, f, locale, number, dateTime, pick } = useI18n();
   const locations = useLocations();
   const locName = useLocName(locations);
   const [counting, setCounting] = useState(false);
   const [open, setOpen] = useState<StockCountDto | null>(null);
-  const counts = useQuery({ queryKey: ["stock-counts"], queryFn: () => api.get<StockCountDto[]>("/stock/counts") });
-  const hasOpen = counts.data?.some((c) => c.status === "OPEN");
+  const openCount = useQuery({ queryKey: ["stock-counts", "open"], queryFn: () => api.get<Page<StockCountDto>>("/stock/counts?status=OPEN&limit=1") });
+  const hasOpen = (openCount.data?.items.length ?? 0) > 0;
+  const filters = useMemo<Filter<StockCountDto>[]>(
+    () => [
+      { key: "at", label: t.stockPages.date, kind: "date" },
+      { key: "status", label: t.exporting.status, kind: "select", options: (["OPEN", "APPROVED", "CANCELLED"] as const).map((s) => ({ value: s, label: t.stockPages.status[s] })) },
+      { key: "locationId", label: t.inventory.location, kind: "select", options: locations.map((l) => ({ value: l.id, label: pick(l) })) },
+      { key: "actor", label: t.stockPages.by, kind: "text" },
+    ],
+    [t, locations, pick],
+  );
+  const { list, query } = useServerList<StockCountDto>({ key: "stock-counts", path: "/stock/counts", filters });
   const diff = (c: StockCountDto) => {
     let short = 0, over = 0;
     for (const l of c.lines) {
@@ -424,9 +421,9 @@ export function CountsPage() {
   };
 
   // one row per counted line, so the differences can be checked in Excel
-  const exportRows = () => [
+  const exportRows = async () => [
     [t.stockPages.date, t.inventory.location, t.stockPages.item, t.inventory.expected, t.inventory.counted, t.inventory.difference, t.stockPages.by, t.exporting.note],
-    ...(counts.data ?? []).flatMap((c) =>
+    ...(await fetchAllPages<StockCountDto>(`/stock/counts?${query()}`)).flatMap((c) =>
       c.lines.map((l) => [stamp(c.startedAt), locName(c.locationId), itemLabel(l.item, locale), l.expected, l.counted, l.counted - l.expected, l.countedBy, c.status === "APPROVED" ? f(t.stockPages.approvedBy, { name: c.approvedBy ?? "" }) : c.status]),
     ),
   ];
@@ -438,44 +435,23 @@ export function CountsPage() {
         subtitle={t.stockPages.countsSubtitle}
         actions={<Button icon={<ClipboardList className="size-4" />} onClick={() => setCounting(true)}>{hasOpen ? t.stockPages.continueCount : t.inventory.startCount}</Button>}
       />
-      {counts.isPending ? (
-        <Spinner />
-      ) : !counts.data?.length ? (
-        <EmptyState icon={<ClipboardList className="size-6" />} title={t.stockPages.noCountHistory} />
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {counts.data.map((c) => {
-            const d = diff(c);
-            return (
-              <button key={c.id} onClick={() => setOpen(c)} className="text-start">
-                <Card className="p-5 transition hover:border-brand">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold text-ink">{locName(c.locationId)}</p>
-                      <p className="mt-0.5 text-xs text-ink-3">
-                        {dateTime(c.startedAt)} · {c.startedBy}
-                      </p>
-                    </div>
-                    <Badge tone={STATUS_TONE[c.status]}>{t.stockPages.status[c.status]}</Badge>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-                    <span className="text-ink-2">
-                      {t.stockPages.itemsCounted}: <b className="tabular-nums text-ink">{number(c.lines.length)}</b>
-                    </span>
-                    <span className="text-ink-2">
-                      {t.stockPages.shortBy}: <b className="tabular-nums text-danger">{number(d.short)}</b>
-                    </span>
-                    <span className="text-ink-2">
-                      {t.stockPages.overBy}: <b className="tabular-nums text-ok">{number(d.over)}</b>
-                    </span>
-                  </div>
-                  {c.approvedBy && <p className="mt-2 text-xs text-ink-3">{f(t.stockPages.approvedBy, { name: c.approvedBy })}</p>}
-                </Card>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <FilterBar list={list} />
+      <DataTable<StockCountDto>
+        list={list}
+        rowKey={(c) => c.id}
+        onRow={(c) => setOpen(c)}
+        emptyIcon={<ClipboardList className="size-6" />}
+        empty={t.stockPages.noCountHistory}
+        columns={[
+          { key: "loc", header: t.inventory.location, primary: true, cell: (c) => <span className="font-semibold text-ink">{locName(c.locationId)}</span> },
+          { key: "at", header: t.stockPages.date, cell: (c) => <span className="whitespace-nowrap">{dateTime(c.startedAt)}</span> },
+          { key: "by", header: t.stockPages.by, cell: (c) => (c.approvedBy ? `${c.startedBy} · ${f(t.stockPages.approvedBy, { name: c.approvedBy })}` : c.startedBy) },
+          { key: "status", header: t.exporting.status, cell: (c) => <Badge tone={STATUS_TONE[c.status]}>{t.stockPages.status[c.status]}</Badge> },
+          { key: "items", header: t.stockPages.itemsCounted, align: "end", cell: (c) => <span className="tabular-nums">{number(c.lines.length)}</span> },
+          { key: "short", header: t.stockPages.shortBy, align: "end", cell: (c) => <b className="tabular-nums text-danger">{number(diff(c).short)}</b> },
+          { key: "over", header: t.stockPages.overBy, align: "end", cell: (c) => <b className="tabular-nums text-ok">{number(diff(c).over)}</b> },
+        ]}
+      />
 
       {open && (
         <Sheet open onClose={() => setOpen(null)} title={`${t.stockPages.countsTitle} · ${locName(open.locationId)}`} wide>

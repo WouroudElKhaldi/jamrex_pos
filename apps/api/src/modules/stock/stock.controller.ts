@@ -3,13 +3,17 @@ import {
   adjustInput,
   countLineInput,
   countStartInput,
+  countsQuery,
   movementsQuery,
+  receiptsQuery,
   openCartonInput,
   receiveInput,
   stockQuery,
   transferInput,
   type AdjustInput,
   type CountLineInput,
+  type CountsQuery,
+  type ReceiptsQuery,
   type GoodsReceiptDto,
   type MovementsQuery,
   type OpenCartonInput,
@@ -52,8 +56,8 @@ export class StockController {
   // ── goods received ──
   @RequirePermission("stock.view")
   @Get("receipts")
-  receipts(): Promise<GoodsReceiptDto[]> {
-    return this.stock.receipts();
+  receipts(@ZQuery(receiptsQuery) q: ReceiptsQuery): Promise<Page<GoodsReceiptDto>> {
+    return this.stock.receipts(q);
   }
 
   @RequirePermission("stock.receive")
@@ -87,8 +91,8 @@ export class StockController {
   // ── stocktake ──
   @RequirePermission("stock.count")
   @Get("counts")
-  counts(): Promise<StockCountDto[]> {
-    return this.stock.counts();
+  counts(@ZQuery(countsQuery) q: CountsQuery): Promise<Page<StockCountDto>> {
+    return this.stock.counts(q);
   }
 
   @RequirePermission("stock.count")
