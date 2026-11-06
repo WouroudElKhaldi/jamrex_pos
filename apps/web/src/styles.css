@@ -116,6 +116,9 @@ body {
   50% { translate: 0 -10px; }
 }
 .float { animation: float 6s ease-in-out infinite; }
+/* a receipt coming out of the printer slot, line by line */
+@keyframes receipt-out { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+.receipt-out { animation: receipt-out 900ms steps(14, end) both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

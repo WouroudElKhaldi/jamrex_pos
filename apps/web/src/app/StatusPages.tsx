@@ -1,12 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isRouteErrorResponse, useNavigate, useRouteError } from "react-router";
-import { CloudLightning, House, Lock, RotateCcw, ServerOff, WifiOff } from "lucide-react";
+import { House, Lock, RotateCcw, ScanSearch, ServerOff, TriangleAlert, WifiOff } from "lucide-react";
 import { ApiFailure } from "@/lib/api";
 import { useI18n } from "@/i18n/i18n";
 import { Button } from "@/ui/controls";
 import { MessagePage } from "@/ui/MessagePage";
 
-const icon = "float size-[0.7em]";
+const icon = "size-14";
 
 function HomeButton() {
   const { t } = useI18n();
@@ -16,12 +16,12 @@ function HomeButton() {
 
 export function NotFoundPage() {
   const { t } = useI18n();
-  return <MessagePage framed mark="404" title={t.status.notFoundTitle} body={t.status.notFoundBody}><HomeButton /></MessagePage>;
+  return <MessagePage framed mark={<ScanSearch className={icon} strokeWidth={1.6} aria-hidden />} code="404" title={t.status.notFoundTitle} body={t.status.notFoundBody}><HomeButton /></MessagePage>;
 }
 
 export function ForbiddenPage() {
   const { t } = useI18n();
-  return <MessagePage framed mark={<Lock className={icon} strokeWidth={1.4} aria-hidden />} title={t.status.forbiddenTitle} body={t.status.forbiddenBody}><HomeButton /></MessagePage>;
+  return <MessagePage framed mark={<Lock className={icon} strokeWidth={1.6} aria-hidden />} code="403" title={t.status.forbiddenTitle} body={t.status.forbiddenBody}><HomeButton /></MessagePage>;
 }
 
 const subscribe = (l: () => void) => {
@@ -46,9 +46,9 @@ export function LoadFailedPage({ error, retry }: { error: unknown; retry(): void
   const unreachable = failure !== null && (failure.status === 0 || failure.status >= 500);
   const footnote = failure?.requestId ? f(t.status.reference, { id: failure.requestId }) : undefined;
   const again = <Button icon={<RotateCcw className="size-4" />} onClick={retry}>{t.app.retry}</Button>;
-  if (!online) return <MessagePage mark={<WifiOff className={icon} strokeWidth={1.4} aria-hidden />} title={t.status.offlineTitle} body={t.status.offlineBody}>{again}</MessagePage>;
-  if (unreachable) return <MessagePage mark={<ServerOff className={icon} strokeWidth={1.4} aria-hidden />} title={t.status.serverTitle} body={t.status.serverBody} footnote={footnote}>{again}</MessagePage>;
-  return <MessagePage mark={<CloudLightning className={icon} strokeWidth={1.4} aria-hidden />} title={t.status.errorTitle} body={t.status.errorBody} footnote={footnote}>{again}</MessagePage>;
+  if (!online) return <MessagePage mark={<WifiOff className={icon} strokeWidth={1.6} aria-hidden />} code={t.status.codeOffline} title={t.status.offlineTitle} body={t.status.offlineBody}>{again}</MessagePage>;
+  if (unreachable) return <MessagePage mark={<ServerOff className={icon} strokeWidth={1.6} aria-hidden />} code="503" title={t.status.serverTitle} body={t.status.serverBody} footnote={footnote}>{again}</MessagePage>;
+  return <MessagePage mark={<TriangleAlert className={icon} strokeWidth={1.6} aria-hidden />} code="500" title={t.status.errorTitle} body={t.status.errorBody} footnote={footnote}>{again}</MessagePage>;
 }
 
 const RELOAD_KEY = "pos.error-reload";
@@ -75,7 +75,7 @@ export function CrashPage({ framed }: { framed?: boolean }) {
   }, [error, stale]);
   if (isRouteErrorResponse(error) && error.status === 404) return <NotFoundPage />;
   return (
-    <MessagePage framed={framed} mark={<CloudLightning className={icon} strokeWidth={1.4} aria-hidden />} title={t.status.errorTitle} body={t.status.errorBody}>
+    <MessagePage framed={framed} mark={<TriangleAlert className={icon} strokeWidth={1.6} aria-hidden />} code="500" title={t.status.errorTitle} body={t.status.errorBody}>
       <Button icon={<RotateCcw className="size-4" />} onClick={() => location.reload()}>{t.app.retry}</Button>
       <Button variant="secondary" icon={<House className="size-4" />} onClick={() => location.assign("/")}>{t.status.home}</Button>
     </MessagePage>

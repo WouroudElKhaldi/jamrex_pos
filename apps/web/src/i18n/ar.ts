@@ -1068,6 +1068,11 @@ export const ar = {
     errorBody: "جرّب مرة تانية. إذا ضلّت، خبّر المسؤول.",
     home: "رجوع عالرئيسية",
     reference: "المرجع: {id}",
+    codeOffline: "بلا نت",
+    receiptStatus: "الحالة",
+    receiptTime: "الوقت",
+    receiptRef: "المرجع",
+    receiptThanks: "نقطة البيع",
   },
   catalogue: {
     parent: "الفئة الرئيسية",

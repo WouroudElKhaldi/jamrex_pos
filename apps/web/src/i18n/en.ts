@@ -1066,6 +1066,11 @@ export const en: Dict = {
     errorBody: "Try again. If it keeps happening, tell the person in charge.",
     home: "Back to home",
     reference: "Reference: {id}",
+    codeOffline: "OFFLINE",
+    receiptStatus: "Status",
+    receiptTime: "Time",
+    receiptRef: "Ref.",
+    receiptThanks: "POINT OF SALE",
   },
   catalogue: {
     parent: "Main category",
