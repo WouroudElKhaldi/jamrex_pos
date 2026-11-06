@@ -44,6 +44,7 @@ const toRef = (i: ItemWithPacks): StockItemRef => {
     code: i.code,
     nameAr: i.nameAr,
     nameEn: i.nameEn,
+    imageUrl: i.imageUrl,
     sizeAr: i.sizeAr,
     sizeEn: i.sizeEn,
     variantAr: i.variantAr,

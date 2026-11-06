@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Boxes, ClipboardList, PackagePlus, Search } from "lucide-react";
+import { Boxes, ClipboardList, Package, PackagePlus, Search } from "lucide-react";
 import type { Page, StockAlert, StockLevelDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -129,10 +129,17 @@ export function InventoryPage({ mode = "all" }: { mode?: "all" | "low" }) {
               {rows.map((r) => (
                 <tr key={r.item.id} onClick={() => setOpen(r)} className="cursor-pointer hover:bg-surface-2">
                   <td className="px-4 py-3">
-                    <p className="font-medium text-ink">{itemLabel(r.item, locale)}</p>
-                    <p className="text-xs text-ink-3" dir="ltr">
-                      {r.item.code}
-                    </p>
+                    <div className="flex items-center gap-3">
+                      <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-2 text-ink-3">
+                        {r.item.imageUrl ? <img src={r.item.imageUrl} alt="" className="size-full object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <Package className="size-4" />}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-medium text-ink">{itemLabel(r.item, locale)}</p>
+                        <p className="text-xs text-ink-3" dir="ltr">
+                          {r.item.code}
+                        </p>
+                      </div>
+                    </div>
                   </td>
                   {locs.map((l) => {
                     const at = r.locations.find((x) => x.locationId === l.id);

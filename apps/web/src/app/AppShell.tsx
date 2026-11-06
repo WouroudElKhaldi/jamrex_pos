@@ -29,7 +29,10 @@ function Sidebar({ rail = false }: { rail?: boolean }) {
   const sections = useNav()
     .map((sct) => ({ ...sct, items: sct.items.filter((it) => (it.soon ? true : !it.anyOf || it.anyOf.some(can))) }))
     .filter((sct) => sct.items.some((it) => !it.soon));
-  const isActive = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
+  // only the closest match lights up: /inventory/receipts is Receipts, not Stock levels as well
+  const matches = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
+  const current = sections.flatMap((sct) => sct.items).filter((it) => !it.soon && matches(it.to)).reduce((best, it) => (it.to.length > best.length ? it.to : best), "");
+  const isActive = (to: string) => to === current;
 
   return (
     <nav className={cn("flex h-full flex-col gap-1 overflow-y-auto py-5", rail ? "px-2" : "px-3")}>

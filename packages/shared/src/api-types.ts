@@ -258,6 +258,7 @@ export interface StockItemRef {
   sizeEn: string;
   variantAr: string;
   variantEn: string;
+  imageUrl: string | null;
   lowStockLevel: number | null;
   /** size of the item's carton pack, if it has one */
   perCarton: number | null;
