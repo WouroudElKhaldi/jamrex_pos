@@ -578,18 +578,20 @@ model StockMove {
 
 /// A delivery of goods from head office or a supplier. The header never changes after saving.
 model GoodsReceipt {
-  id         String   @id @default(cuid())
-  branchId   String
-  number     Int
+  id              String   @id @default(cuid())
+  branchId        String
+  number          Int
   /// head office, a supplier name… (suppliers become records in phase 2)
-  source     String   @default("")
+  source          String   @default("")
   /// the supplier on file, when it came from one
-  supplierId String?
-  reference  String   @default("")
-  note       String   @default("")
-  actorId    String?
-  actorName  String
-  at         DateTime @default(now())
+  supplierId      String?
+  /// the purchase order it was received against
+  purchaseOrderId String?
+  reference       String   @default("")
+  note            String   @default("")
+  actorId         String?
+  actorName       String
+  at              DateTime @default(now())
 
   lines GoodsReceiptLine[]
 
@@ -1398,4 +1400,58 @@ model PurchaseReturnLine {
 
   @@index([returnId])
   @@index([receiptLineId])
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  APPROVED
+  CLOSED
+  CANCELLED
+}
+
+/// What we ask a supplier for. Editable while DRAFT; approved within the approver's amount limit;
+/// goods received against it (GoodsReceipt.purchaseOrderId) say how much has arrived.
+model PurchaseOrder {
+  id             String              @id @default(cuid())
+  branchId       String
+  number         Int
+  supplierId     String
+  status         PurchaseOrderStatus @default(DRAFT)
+  /// the day we expect it, YYYY-MM-DD
+  expectedOn     String?
+  note           String              @default("")
+  /// base minor units
+  total          Int
+  actorId        String
+  actorName      String
+  approvedById   String?
+  approvedByName String?
+  approvedAt     DateTime?
+  closedById     String?
+  closedByName   String?
+  closedAt       DateTime?
+  at             DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  lines PurchaseOrderLine[]
+
+  @@unique([branchId, number])
+  @@index([branchId, at])
+  @@index([supplierId])
+}
+
+model PurchaseOrderLine {
+  id            String        @id @default(cuid())
+  orderId       String
+  itemId        String
+  packId        String
+  qtyPacks      Int
+  /// the pack's size
+  qtyBase       Int
+  /// expected cost of ONE pack, milli-minor units, before discountBp
+  packCostMilli Int
+  discountBp    Int           @default(0)
+  order         PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
 }
