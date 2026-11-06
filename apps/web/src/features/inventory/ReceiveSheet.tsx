@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import type { GoodsReceiptDto, ItemDto, LocationDto } from "@pos/shared";
+import type { GoodsReceiptDto, ItemDto, LocationDto, PurchaseOrderDto, ScanResultDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { useMoney } from "@/lib/money";
@@ -34,7 +34,7 @@ interface Line {
  * `purchase`: bought from a supplier on file, who must be picked; the total is added to what we owe them.
  * Otherwise the supplier is optional (head office deliveries have none).
  */
-export function ReceiveSheet({ locations, onClose, purchase = false, supplierId: presetSupplier }: { locations: LocationDto[]; onClose(): void; purchase?: boolean; supplierId?: string }) {
+export function ReceiveSheet({ locations, onClose, purchase = false, supplierId: presetSupplier, order }: { locations: LocationDto[]; onClose(): void; purchase?: boolean; supplierId?: string; order?: PurchaseOrderDto }) {
   const { t, f, locale, pick } = useI18n();
   const { can } = useSession();
   const err = useErrorText();
@@ -44,10 +44,30 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
   const back = locations.find((l) => l.kind === "BACKROOM") ?? locations[0];
   const canSeeSuppliers = can("suppliers.manage") || can("supplier.pay") || purchase;
   const suppliers = useQuery({ ...activeSuppliersQuery, enabled: canSeeSuppliers });
-  const [supplierId, setSupplierId] = useState(presetSupplier ?? "");
+  const [supplierId, setSupplierId] = useState(order?.supplierId ?? presetSupplier ?? "");
   const [source, setSource] = useState("");
   const [reference, setReference] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
+  // against an order: start from what is still to come, at the agreed cost and discount
+  useEffect(() => {
+    if (!order) return;
+    let gone = false;
+    void (async () => {
+      const open = order.lines.filter((l) => l.qtyPacks > l.receivedPacks);
+      const found = await Promise.all(open.map((l) => api.get<ScanResultDto>(`/packs/${l.packId}`).catch(() => null)));
+      if (gone) return;
+      setLines(
+        open.flatMap((l, i) => {
+          const r = found[i];
+          return r ? [{ item: r.item, packId: l.packId, qty: String(l.qtyPacks - l.receivedPacks), cost: money.toInput(Math.round(l.packCostMilli / 1000)), disc: l.discountBp ? String(l.discountBp / 100) : "", locationId: back?.id ?? "" }] : [];
+        }),
+      );
+    })();
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id]);
   const [localError, setLocalError] = useState<string | null>(null);
 
   /** Suggested pack cost: the item's average unit cost × pack size, rounded to whole cents. */
@@ -87,6 +107,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
       await qc.invalidateQueries({ queryKey: ["items"] });
       await qc.invalidateQueries({ queryKey: ["purchases"] });
       await qc.invalidateQueries({ queryKey: ["suppliers"] });
+      await qc.invalidateQueries({ queryKey: ["purchase-orders"] });
       toast("ok", f(t.inventory.receiptSaved, { n: r.number }));
       onClose();
     },
@@ -104,7 +125,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
       out.push({ packId: pack.id, qtyPacks, packCostMilli, discountBp: discBp(l.disc), locationId: l.locationId, form: pack.qtyBase > 1 ? "SEALED" : "LOOSE" });
     }
     setLocalError(null);
-    save.mutate({ ...(supplierId ? { supplierId } : { source }), reference, note: "", lines: out });
+    save.mutate({ ...(supplierId ? { supplierId } : { source }), ...(order ? { purchaseOrderId: order.id } : {}), reference, note: "", lines: out });
   };
 
   return (
@@ -112,7 +133,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
       open
       wide
       onClose={onClose}
-      title={purchase ? t.purchases.add : t.inventory.receiveTitle}
+      title={order ? t.purchaseOrders.receiveTitle.replace("{n}", String(order.number)) : purchase ? t.purchases.add : t.inventory.receiveTitle}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -131,7 +152,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
           {canSeeSuppliers && (
             <Field label={purchase ? t.purchases.supplier : `${t.purchases.supplier} (${t.app.optional})`} hint={supplierId ? t.purchases.onAccountHint : undefined}>
               {(p) => (
-                <Select {...p} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+                <Select {...p} value={supplierId} disabled={!!order} onChange={(e) => setSupplierId(e.target.value)}>
                   <option value="">{purchase ? t.purchases.pickSupplier : t.purchases.noSupplier}</option>
                   {suppliers.data?.items.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
