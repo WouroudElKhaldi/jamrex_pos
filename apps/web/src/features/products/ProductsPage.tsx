@@ -1,16 +1,17 @@
 import { useDeferredValue, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { FolderTree, Package, Plus, Search } from "lucide-react";
+import { Boxes, FolderTree, Package, Plus, Search, X } from "lucide-react";
 import type { CategoryDto, ItemDto, Page } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
-import { Button, Input } from "@/ui/controls";
+import { Button, Checkbox, Input } from "@/ui/controls";
 import { Badge, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 import { CategoriesSheet } from "./CategoriesSheet";
 import { ItemEditor } from "./ItemEditor";
+import { CartonsSheet } from "./CartonsSheet";
 import { fetchAllPages, useMajor } from "@/ui/export";
 
 export const categoriesQuery = { queryKey: ["categories"], queryFn: () => api.get<CategoryDto[]>("/categories") } as const;
@@ -24,6 +25,16 @@ export function ProductsPage() {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [editing, setEditing] = useState<ItemDto | "new" | null>(null);
   const [showCategories, setShowCategories] = useState(false);
+  // ticked items, kept across searches so several products can be gathered for one carton
+  const [picked, setPicked] = useState<Map<string, ItemDto>>(new Map());
+  const [addingCartons, setAddingCartons] = useState(false);
+  const toggle = (i: ItemDto) =>
+    setPicked((m) => {
+      const n = new Map(m);
+      if (n.has(i.id)) n.delete(i.id);
+      else n.set(i.id, i);
+      return n;
+    });
   const categories = useQuery(categoriesQuery);
 
   const items = useInfiniteQuery({
@@ -48,6 +59,7 @@ export function ProductsPage() {
     return { name: pick(i), extra };
   };
 
+  const canEdit = can("items.edit");
   const major = useMajor();
   // every item matching the current search and category, one row per pack (single, carton…)
   const exportRows = async () => {
@@ -118,6 +130,21 @@ export function ProductsPage() {
         </div>
       </div>
 
+      {canEdit && picked.size > 0 && (
+        <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-brand/30 bg-brand-soft px-4 py-2.5 shadow-[var(--shadow-card)]">
+          <span className="font-semibold text-ink">{f(t.products.selected, { n: picked.size })}</span>
+          <Button size="sm" icon={<Boxes className="size-4" />} onClick={() => setAddingCartons(true)}>
+            {t.products.addCarton}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setPicked((m) => new Map([...m, ...rows.map((i) => [i.id, i] as const)]))}>
+            {t.products.selectAll}
+          </Button>
+          <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={() => setPicked(new Map())} className="ms-auto">
+            {t.products.clearSelection}
+          </Button>
+        </div>
+      )}
+
       {items.isPending ? (
         <Spinner />
       ) : rows.length === 0 ? (
@@ -130,8 +157,9 @@ export function ProductsPage() {
               const single = i.packs.find((p) => p.qtyBase === 1);
               const cartons = i.packs.filter((p) => p.qtyBase > 1 && p.active);
               return (
-                <li key={i.id}>
-                  <button onClick={() => setEditing(i)} className={cn("flex w-full items-center gap-4 px-5 py-3 text-start transition hover:bg-surface-2", !i.active && "opacity-60")}>
+                <li key={i.id} className={cn("flex items-center", picked.has(i.id) && "bg-brand-soft/50")}>
+                  {canEdit && <Checkbox checked={picked.has(i.id)} onChange={() => toggle(i)} className="ps-5 py-4" label={<span className="sr-only">{t.products.selectRow}</span>} />}
+                  <button onClick={() => setEditing(i)} className={cn("flex min-w-0 flex-1 items-center gap-4 px-5 py-3 text-start transition hover:bg-surface-2", !i.active && "opacity-60")}>
                     <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-2 text-ink-3">
                       {i.imageUrl ? <img src={i.imageUrl} alt="" className="size-full object-cover" loading="lazy" referrerPolicy="no-referrer" /> : <Package className="size-5" />}
                     </div>
@@ -167,6 +195,16 @@ export function ProductsPage() {
       )}
 
       {editing && money.ready && <ItemEditor item={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {addingCartons && (
+        <CartonsSheet
+          items={[...picked.values()]}
+          onClose={() => setAddingCartons(false)}
+          onDone={() => {
+            setAddingCartons(false);
+            setPicked(new Map());
+          }}
+        />
+      )}
       {showCategories && <CategoriesSheet onClose={() => setShowCategories(false)} />}
     </>
   );

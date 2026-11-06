@@ -3,6 +3,7 @@ import { Check, Package, X } from "lucide-react";
 import type { ItemDto, PackDto } from "@pos/shared";
 import { cn } from "@/lib/cn";
 import { useMoney } from "@/lib/money";
+import { PerPiece } from "@/features/products/CartonsSheet";
 import { useI18n } from "@/i18n/i18n";
 
 export interface SellOption {
@@ -148,7 +149,14 @@ export function VariantPicker({ group, categoryName, onPick, onClose }: { group:
                       <span className="block font-semibold text-ink">{o.pack.qtyBase > 1 ? `${pick(o.pack)} · ${o.pack.qtyBase}` : pick(o.pack)}</span>
                       <span className="block truncate text-xs text-ink-3">{[sizeOf(o.item, ar), variantOf(o.item, ar)].filter(Boolean).join(" · ") || o.item.code}</span>
                     </span>
-                    <span className="text-lg font-bold tabular-nums text-brand">{money.format(o.pack.price)}</span>
+                    <span className="shrink-0 text-end">
+                      <span className="block text-lg font-bold tabular-nums text-brand">{money.format(o.pack.price)}</span>
+                      {o.pack.qtyBase > 1 && (
+                        <span className="block text-[11px] text-ink-3">
+                          <PerPiece price={o.pack.price} qtyBase={o.pack.qtyBase} />
+                        </span>
+                      )}
+                    </span>
                   </button>
                 ))}
               </div>

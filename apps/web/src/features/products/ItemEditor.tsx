@@ -12,6 +12,7 @@ import { Alert, Badge, Sheet } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
 import { categoriesQuery } from "./ProductsPage";
 import { PhotoPicker } from "./PhotoPicker";
+import { PerPiece } from "./CartonsSheet";
 
 /** A pack as edited on screen: prices and barcodes stay text until saved. */
 interface PackDraft {
@@ -202,7 +203,7 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
               <Field label={t.products.barcodes} hint={i === 0 ? t.products.barcodesHint : undefined}>
                 {(fp) => <Input {...fp} value={p.barcodes} disabled={!canEdit} dir="ltr" onChange={(e) => setPack(i, { barcodes: e.target.value })} />}
               </Field>
-              <Field label={`${t.products.price} (${money.base?.symbol ?? ""})`}>
+              <Field label={`${p.kind === "UNIT" ? t.products.price : t.products.cartonPrice} (${money.base?.symbol ?? ""})`} hint={p.kind === "UNIT" ? undefined : <PerPiece price={p.price.trim() === "" ? null : money.parse(p.price)} qtyBase={Number(p.qtyBase)} />}>
                 {(fp) => <Input {...fp} value={p.price} disabled={!canEdit || !canPrice} inputMode="decimal" dir="ltr" placeholder={t.products.noPrice} onChange={(e) => setPack(i, { price: e.target.value })} />}
               </Field>
               {p.kind !== "UNIT" && canEdit ? (
