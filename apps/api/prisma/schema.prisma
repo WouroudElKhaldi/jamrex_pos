@@ -854,3 +854,61 @@ model HeldSale {
 
   @@index([branchId, employeeId])
 }
+
+// ───────────────────────── Returns ─────────────────────────
+
+enum ReturnCondition {
+  /// back on the shelf, can be sold again
+  SELLABLE
+  /// can't be sold: written off as damaged (shows on the damaged-stock report)
+  DAMAGED
+}
+
+/// APPEND-ONLY. Goods brought back after a sale: stock comes back (or is written off) and cash
+/// is refunded from the drawer of the shift that takes the return, in the currency chosen.
+model SaleReturn {
+  id            String   @id @default(cuid())
+  branchId      String
+  number        Int
+  saleId        String
+  shiftId       String
+  cashPlaceId   String
+  employeeId    String
+  employeeName  String
+  reason        String
+  /// value of the goods returned, base minor units (their share of what was paid)
+  total         Int
+  /// cash handed back, per currency
+  refund        Json
+  /// rate used for each refunded foreign currency
+  rates         Json
+  /// value kept (+) or given away (−) by cash rounding, milli base minor units
+  roundingMilli Int
+  /// random id from the screen: a retried request returns the first return
+  clientRef     String   @unique
+  at            DateTime @default(now())
+
+  lines SaleReturnLine[]
+
+  @@unique([branchId, number])
+  @@index([saleId])
+  @@index([shiftId])
+}
+
+/// APPEND-ONLY.
+model SaleReturnLine {
+  id         String          @id @default(cuid())
+  returnId   String
+  saleLineId String
+  itemId     String
+  packId     String
+  /// packs returned
+  qty        Int
+  qtyBase    Int
+  /// value of these packs, base minor units
+  amount     Int
+  condition  ReturnCondition
+  ret        SaleReturn      @relation(fields: [returnId], references: [id], onDelete: Restrict)
+
+  @@index([saleLineId])
+}
