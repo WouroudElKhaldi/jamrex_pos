@@ -3,6 +3,7 @@ import {
   adjustInput,
   countLineInput,
   countStartInput,
+  movementsQuery,
   openCartonInput,
   receiveInput,
   stockQuery,
@@ -10,6 +11,8 @@ import {
   type AdjustInput,
   type CountLineInput,
   type GoodsReceiptDto,
+  type MovementsQuery,
+  type StockMovementDto,
   type OpenCartonInput,
   type Page,
   type ReceiveInput,
@@ -32,6 +35,12 @@ export class StockController {
   @Get()
   levels(@ZQuery(stockQuery) q: StockQuery): Promise<Page<StockLevelDto>> {
     return this.stock.levels(q);
+  }
+
+  @RequirePermission("stock.view")
+  @Get("movements")
+  movements(@ZQuery(movementsQuery) q: MovementsQuery): Promise<StockMovementDto[]> {
+    return this.stock.movements(q);
   }
 
   @RequirePermission("stock.view")

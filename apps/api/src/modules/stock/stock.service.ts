@@ -8,6 +8,8 @@ import {
   type AdjustInput,
   type CountLineInput,
   type GoodsReceiptDto,
+  type MovementsQuery,
+  type StockMovementDto,
   type OpenCartonInput,
   type Page,
   type ReceiveInput,
@@ -27,6 +29,7 @@ import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { CatalogueRepo } from "../catalogue/catalogue.repo";
 import { StockLedger } from "./stock.ledger";
+import { dayAfter, dayStart } from "../cash/cash.service";
 
 type ItemWithPacks = Item & { packs: Pack[] };
 
@@ -156,6 +159,41 @@ export class StockService {
     }));
   }
 
+  /** Movements of the branch, newest first, with item names: for the adjustments, transfers and damaged lists. */
+  async movements(q: MovementsQuery): Promise<StockMovementDto[]> {
+    const { branchId } = this.ctx();
+    const rows = await this.db.stockMove.findMany({
+      where: {
+        branchId,
+        ...(q.kind ? { kind: q.kind } : {}),
+        ...(q.reason ? { reason: q.reason } : {}),
+        ...(q.itemId ? { itemId: q.itemId } : {}),
+        ...(q.from || q.to ? { at: { ...(q.from ? { gte: dayStart(q.from) } : {}), ...(q.to ? { lt: dayAfter(q.to) } : {}) } } : {}),
+      },
+      orderBy: { id: "desc" },
+      take: q.limit,
+    });
+    const items = new Map(
+      (await this.db.item.findMany({ where: { id: { in: [...new Set(rows.map((m) => m.itemId))] } }, select: { id: true, code: true, nameAr: true, nameEn: true, sizeAr: true, sizeEn: true, variantAr: true, variantEn: true } })).map((i) => [i.id, i]),
+    );
+    return rows.map((m) => ({
+      id: m.id.toString(),
+      at: m.at.toISOString(),
+      kind: m.kind,
+      reason: m.reason,
+      note: m.note,
+      form: m.form,
+      qtyBase: m.qtyBase,
+      unitCostMilli: m.unitCostMilli,
+      locationId: m.locationId,
+      item: items.get(m.itemId) ?? { id: m.itemId, code: "", nameAr: "", nameEn: "", sizeAr: "", sizeEn: "", variantAr: "", variantEn: "" },
+      groupId: m.groupId,
+      refType: m.refType,
+      refId: m.refId,
+      actorName: m.actorName,
+    }));
+  }
+
   // ───────────── goods received ─────────────
 
   async receive(input: ReceiveInput): Promise<GoodsReceiptDto> {
@@ -212,6 +250,8 @@ export class StockService {
   async receipt(id: string): Promise<GoodsReceiptDto> {
     const r = await this.db.goodsReceipt.findUnique({ where: { id }, include: { lines: true } });
     if (!r) throw new AppError("not_found");
+    const names = new Map((await this.db.item.findMany({ where: { id: { in: r.lines.map((l) => l.itemId) } }, select: { id: true, nameAr: true, nameEn: true, sizeAr: true, sizeEn: true, variantAr: true, variantEn: true } })).map((i) => [i.id, i]));
+    const label = (id: string, ar: boolean) => { const i = names.get(id); return i ? [ar ? i.nameAr : i.nameEn, ar ? i.sizeAr : i.sizeEn, ar ? i.variantAr : i.variantEn].filter(Boolean).join(" · ") : ""; };
     return {
       id: r.id,
       number: r.number,
@@ -220,7 +260,7 @@ export class StockService {
       note: r.note,
       actorName: r.actorName,
       at: r.at.toISOString(),
-      lines: r.lines.map((l) => ({ itemId: l.itemId, packId: l.packId, qtyPacks: l.qtyPacks, qtyBase: l.qtyBase, locationId: l.locationId, form: l.form, unitCostMilli: l.unitCostMilli })),
+      lines: r.lines.map((l) => ({ itemId: l.itemId, nameAr: label(l.itemId, true), nameEn: label(l.itemId, false), packId: l.packId, qtyPacks: l.qtyPacks, qtyBase: l.qtyBase, locationId: l.locationId, form: l.form, unitCostMilli: l.unitCostMilli })),
     };
   }
 
