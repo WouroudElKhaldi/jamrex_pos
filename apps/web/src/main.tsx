@@ -59,6 +59,7 @@ import { PayablesPage } from "./features/suppliers/PayablesPage";
 import { PurchaseReturnsPage } from "./features/suppliers/PurchaseReturns";
 import { PriceListPage, PriceListsPage } from "./features/products/PriceListsPages";
 import { DiscountsPage } from "./features/products/DiscountsPage";
+import { CouponsPage } from "./features/products/CouponsPage";
 import { PurchaseOrderPage, PurchaseOrdersPage } from "./features/suppliers/PurchaseOrdersPages";
 import { SuppliersPage } from "./features/suppliers/SuppliersPage";
 import { SupplierPage } from "./features/suppliers/SupplierPage";
@@ -135,6 +136,7 @@ const router = createBrowserRouter([{ errorElement: <CrashPage />, children: [
               { path: "/invoices/:id", element: <RequirePermission anyOf={["sales.invoice"]}><InvoicePage /></RequirePermission> },
               { path: "/purchase-orders", element: <RequirePermission anyOf={["po.create", "po.approve", "stock.receive", "suppliers.manage"]}><PurchaseOrdersPage /></RequirePermission> },
               { path: "/purchase-orders/:id", element: <RequirePermission anyOf={["po.create", "po.approve", "stock.receive", "suppliers.manage"]}><PurchaseOrderPage /></RequirePermission> },
+              { path: "/coupons", element: <RequirePermission anyOf={["promotions.manage"]}><CouponsPage /></RequirePermission> },
               { path: "/discounts", element: <RequirePermission anyOf={["promotions.manage"]}><DiscountsPage /></RequirePermission> },
               { path: "/price-lists", element: <RequirePermission anyOf={["pricelists.manage"]}><PriceListsPage /></RequirePermission> },
               { path: "/price-lists/:id", element: <RequirePermission anyOf={["pricelists.manage"]}><PriceListPage /></RequirePermission> },

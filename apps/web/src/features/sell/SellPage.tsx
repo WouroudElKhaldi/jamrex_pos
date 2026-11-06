@@ -1,8 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Clock, FileText, Languages, Minus, PauseCircle, Percent, Plus, ScanLine, Trash2, UserRound, X } from "lucide-react";
-import { fromBase, priceCart, roundToStep, type HeldSaleDto, type ItemDto, type MyStockDto, type Page, type QuoteDto, type SaleDto, type ScanResultDto, type TillStateDto } from "@pos/shared";
+import { AlertTriangle, ArrowRight, Clock, FileText, Languages, Minus, PauseCircle, Percent, Plus, ScanLine, Ticket, Trash2, UserRound, X } from "lucide-react";
+import { fromBase, priceCart, roundToStep, type HeldSaleDto, type CouponRule, type ItemDto, type MyStockDto, type Page, type QuoteDto, type SaleDto, type ScanResultDto, type TillStateDto } from "@pos/shared";
 import { api, ApiFailure } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useErrorText } from "@/lib/errors";
@@ -87,7 +87,8 @@ export function SellPage() {
 
   const currencies = useMemo(() => pricedCurrencies(money.currencies, till.data?.rates ?? {}), [money.currencies, till.data?.rates]);
   const blocked = !till.data?.shift || !till.data.rateConfirmedToday;
-  const sheetOpen = paying || !!receipt || showHeld || !!discountFor || !!picking;
+  const [couponOpen, setCouponOpen] = useState(false);
+  const sheetOpen = paying || !!receipt || showHeld || !!discountFor || !!picking || couponOpen;
 
   const focusScan = useCallback(() => {
     if (!sheetOpen) requestAnimationFrame(() => scanRef.current?.focus());
@@ -525,16 +526,34 @@ export function SellPage() {
             </ul>
 
             <div className="shrink-0 border-t border-line bg-surface-2 p-4">
-              {cart.priced.discount > 0 && (
+              {(cart.priced.discount > 0 || cart.coupon) && (
                 <div className="mb-3 flex flex-col gap-1 border-b border-line pb-3 text-sm">
                   <div className="flex justify-between text-ink-2">
                     <span>{t.sell.subtotal}</span>
                     <span className="tabular-nums">{money.format(cart.priced.subtotal)}</span>
                   </div>
-                  <div className="flex justify-between text-ok">
-                    <span>{t.sell.discount}</span>
-                    <span className="tabular-nums">{money.format(-cart.priced.discount)}</span>
-                  </div>
+                  {cart.priced.discount - cart.priced.couponOff > 0 && (
+                    <div className="flex justify-between text-ok">
+                      <span>{t.sell.discount}</span>
+                      <span className="tabular-nums">{money.format(-(cart.priced.discount - cart.priced.couponOff))}</span>
+                    </div>
+                  )}
+                  {cart.coupon && (
+                    <div className="flex items-center justify-between gap-2 text-ok">
+                      <span className="inline-flex items-center gap-1">
+                        <Ticket className="size-3.5" />
+                        {t.coupons.one} <bdi className="font-semibold" dir="ltr">{cart.coupon.code}</bdi>
+                        <button onClick={() => cart.setCoupon(null)} className="rounded p-0.5 text-ink-3 hover:text-danger" aria-label={t.coupons.remove} title={t.coupons.remove}>
+                          <X className="size-3.5" />
+                        </button>
+                      </span>
+                      {cart.priced.couponOff > 0 ? (
+                        <span className="tabular-nums">{money.format(-cart.priced.couponOff)}</span>
+                      ) : (
+                        <span className="text-xs text-warn">{f(t.coupons.needsMin, { min: money.format(cart.coupon.minTotal) })}</span>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
               <div className="flex items-start justify-between gap-3">
@@ -548,8 +567,11 @@ export function SellPage() {
                   ))}
                 </div>
               </div>
-              {(can("sell.discount") || can("sell.hold") || can("sales.quote")) && (
+              {(
                 <div className="mt-3 flex gap-2">
+                  <Button variant="secondary" className="flex-1" icon={<Ticket className="size-4" />} onClick={() => setCouponOpen(true)} disabled={!cart.lines.length}>
+                    {t.coupons.one}
+                  </Button>
                   {can("sell.discount") && (
                     <Button variant="secondary" className="flex-1" icon={<Percent className="size-4" />} onClick={() => setDiscountFor("cart")} disabled={!cart.lines.length}>
                       {t.sell.discount}
@@ -613,6 +635,7 @@ export function SellPage() {
           }}
         />
       )}
+      {couponOpen && <CouponSheet onApply={cart.setCoupon} onClose={() => setCouponOpen(false)} />}
       {showHeld && <HeldSheet onClose={() => setShowHeld(false)} onResume={(lines, bp, name, list) => cart.replace(lines, bp, name, list)} hasCart={cart.lines.length > 0} />}
       {discountFor && (
         <DiscountSheet
@@ -650,6 +673,39 @@ function DiscountSheet({ initial, title, onSave, onClose }: { initial: number; t
           ))}
         </div>
       </div>
+    </Sheet>
+  );
+}
+
+/** Type or scan the customer's coupon code; the server checks it and the cart takes it off. */
+function CouponSheet({ onApply, onClose }: { onApply(c: CouponRule): void; onClose(): void }) {
+  const { t } = useI18n();
+  const err = useErrorText();
+  const [code, setCode] = useState("");
+  const check = useMutation({
+    mutationFn: () => api.get<CouponRule>(`/coupons/check/${encodeURIComponent(latinize(normalizeDigits(code.trim())).toUpperCase())}`),
+    onSuccess: (c) => {
+      onApply(c);
+      onClose();
+    },
+  });
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={t.coupons.apply}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{t.app.cancel}</Button>
+          <Button onClick={() => check.mutate()} loading={check.isPending} disabled={code.trim().length < 3}>{t.coupons.apply}</Button>
+        </>
+      }
+    >
+      <form onSubmit={(e) => { e.preventDefault(); if (code.trim().length >= 3) check.mutate(); }} className="flex flex-col gap-3">
+        <Input value={code} onChange={(e) => setCode(e.target.value)} autoFocus dir="ltr" placeholder="SUMMER10" aria-label={t.coupons.code} className="h-12 text-center text-lg font-semibold uppercase tracking-widest" />
+        <p className="text-xs text-ink-3">{t.coupons.applyHint}</p>
+        {check.isError && <Alert>{err.message(check.error)}</Alert>}
+      </form>
     </Sheet>
   );
 }

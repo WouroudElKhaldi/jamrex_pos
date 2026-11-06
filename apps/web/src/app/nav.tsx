@@ -149,7 +149,7 @@ export function useNav(): NavSection[] {
       items: [
         { to: "/price-lists", label: m.priceLists, icon: <Tags className={i} />, anyOf: ["pricelists.manage"] },
         { to: "/discounts", label: m.discounts, icon: <Percent className={i} />, anyOf: ["promotions.manage"] },
-        { to: "/coupons", label: m.coupons, icon: <BadgePercent className={i} />, soon: 2 },
+        { to: "/coupons", label: m.coupons, icon: <BadgePercent className={i} />, anyOf: ["promotions.manage"] },
       ],
     },
     {

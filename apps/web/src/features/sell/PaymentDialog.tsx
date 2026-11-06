@@ -78,6 +78,7 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
         changeKind: plan?.kind,
         expectedTotal: total,
         quoteId: cart.quoteId ?? undefined,
+        couponCode: cart.coupon && cart.priced.couponOff > 0 ? cart.coupon.code : undefined,
       }),
     onSuccess: onPaid,
   });

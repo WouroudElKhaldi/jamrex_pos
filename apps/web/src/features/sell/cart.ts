@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { asBase, bestDiscount, listPrice, priceCart, type DiscountRule, type RunningDiscountsDto, type PriceRulesDto, type CurrencyDto, type ItemDto, type PackDto, type PriceListKey, type PricedCart, type PricedCurrency } from "@pos/shared";
+import { asBase, bestDiscount, listPrice, priceCart, type CouponRule, type DiscountRule, type RunningDiscountsDto, type PriceRulesDto, type CurrencyDto, type ItemDto, type PackDto, type PriceListKey, type PricedCart, type PricedCurrency } from "@pos/shared";
 
 /** Every list's discount and own prices, loaded at the till (`usePriceRules`). */
 const rules = new Map<string, PriceRulesDto>();
@@ -58,6 +58,9 @@ export interface Cart {
   quoteId: string | null;
   /** the automatic discount on a line, when it beats the cashier's own */
   autoOf(line: CartLine): DiscountRule | null;
+  /** a coupon the customer brought (checked by the server); it applies once the cart reaches its minimum */
+  coupon: CouponRule | null;
+  setCoupon(c: CouponRule | null): void;
 }
 
 export function lineFrom(item: ItemDto, pack: PackDto, qty: number, list: PriceListKey = "retail"): CartLine {
@@ -100,7 +103,12 @@ export function useCart(): Cart {
     },
     [running.data, priceList],
   );
-  const priced = useMemo(() => priceCart(lines.map((l) => ({ ...l, discountBp: Math.max(l.discountBp, autoOf(l)?.discountBp ?? 0) })), discountBp), [lines, discountBp, autoOf]);
+  const [coupon, setCoupon] = useState<CouponRule | null>(null);
+  const priced = useMemo(() => {
+    const ls = lines.map((l) => ({ ...l, discountBp: Math.max(l.discountBp, autoOf(l)?.discountBp ?? 0) }));
+    const before = priceCart(ls, discountBp);
+    return coupon && before.total >= coupon.minTotal ? priceCart(ls, discountBp, coupon) : before;
+  }, [lines, discountBp, autoOf, coupon]);
 
   const add = useCallback((item: ItemDto, pack: PackDto, qty = 1) => {
     setLines((ls) => {
@@ -121,6 +129,7 @@ export function useCart(): Cart {
     setDiscountBp(0);
     setCustomerName("");
     setQuoteId(null);
+    setCoupon(null);
   }, []);
   const replace = useCallback((next: CartLine[], bp: number, name = "", list: PriceListKey = "retail", quote: string | null = null) => {
     setQuoteId(quote);
@@ -130,7 +139,7 @@ export function useCart(): Cart {
     setCustomerName(name);
   }, []);
 
-  return { lines, discountBp, customerName, setCustomerName, priceList, setPriceList, priced, add, setQty, setLineDiscount, setDiscount: setDiscountBp, remove, clear, replace, quoteId, autoOf };
+  return { lines, discountBp, customerName, setCustomerName, priceList, setPriceList, priced, add, setQty, setLineDiscount, setDiscount: setDiscountBp, remove, clear, replace, quoteId, autoOf, coupon, setCoupon };
 }
 
 /** Accepted currencies with today's rates, in the shape the shared money code expects. */

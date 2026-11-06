@@ -191,7 +191,8 @@ function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift
             {sale.discount > 0 && (
               <>
                 <Line k={t.sell.subtotal} v={money.format(sale.subtotal)} />
-                <Line k={t.sell.discount} v={money.format(-sale.discount)} />
+                <Line k={t.sell.discount} v={money.format(-(sale.discount - sale.couponOff))} />
+                {sale.couponOff > 0 && <Line k={`${t.coupons.one} ${sale.couponCode}`} v={money.format(-sale.couponOff)} />}
               </>
             )}
           </section>
