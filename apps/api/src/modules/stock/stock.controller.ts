@@ -21,6 +21,7 @@ import {
   type ReceiveInput,
   type StockCountDto,
   type StockLevelDto,
+  type StockValueDto,
   type StockMoveDto,
   type StockQuery,
   type TransferInput,
@@ -39,6 +40,13 @@ export class StockController {
   @Get()
   levels(@ZQuery(stockQuery) q: StockQuery): Promise<Page<StockLevelDto>> {
     return this.stock.levels(q);
+  }
+
+  /** What the stock is worth at cost: only for people who may see costs. */
+  @RequirePermission("items.cost_view")
+  @Get("value")
+  value(): Promise<StockValueDto> {
+    return this.stock.value();
   }
 
   @RequirePermission("stock.view")

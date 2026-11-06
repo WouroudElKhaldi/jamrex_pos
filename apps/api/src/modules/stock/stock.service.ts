@@ -16,6 +16,7 @@ import {
   type Page,
   type ReceiveInput,
   type StockAlert,
+  type StockValueDto,
   type StockCountDto,
   type StockItemRef,
   type StockLevelDto,
@@ -226,6 +227,32 @@ export class StockService {
       actorName: m.actorName,
     })),
     };
+  }
+
+  /** Stock on hand × each item's current average cost, per location and in all. */
+  async value(): Promise<StockValueDto> {
+    const { branchId } = this.ctx();
+    const rows = await this.db.stockMove.groupBy({ by: ["itemId", "locationId"], where: { branchId }, _sum: { qtyBase: true } });
+    const held = rows.filter((r) => (r._sum.qtyBase ?? 0) > 0);
+    const costs = await this.catalogue.currentCosts([...new Set(held.map((r) => r.itemId))]);
+    const byLocation = new Map<string, { locationId: string; valueMilli: number; units: number }>();
+    const missing = new Set<string>();
+    let valueMilli = 0;
+    let units = 0;
+    for (const r of held) {
+      const q = r._sum.qtyBase ?? 0;
+      const c = costs.get(r.itemId);
+      const loc = byLocation.get(r.locationId) ?? { locationId: r.locationId, valueMilli: 0, units: 0 };
+      loc.units += q;
+      units += q;
+      if (c == null) missing.add(r.itemId);
+      else {
+        loc.valueMilli += q * c;
+        valueMilli += q * c;
+      }
+      byLocation.set(r.locationId, loc);
+    }
+    return { valueMilli, units, missingCost: missing.size, byLocation: [...byLocation.values()].sort((a, b) => b.valueMilli - a.valueMilli) };
   }
 
   // ───────────── goods received ─────────────

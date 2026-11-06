@@ -337,6 +337,16 @@ export interface PurchaseReturnDto {
   lines: { itemId: string; nameAr: string; nameEn: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number }[];
 }
 
+/** What the stock on hand is worth at today's average cost. */
+export interface StockValueDto {
+  /** milli-minor units */
+  valueMilli: number;
+  units: number;
+  /** items in stock that have no cost yet (left out of the value) */
+  missingCost: number;
+  byLocation: { locationId: string; valueMilli: number; units: number }[];
+}
+
 export interface StockCountDto {
   id: string;
   locationId: string;

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownLeft, ArrowUpRight, Banknote, ChartColumn, DatabaseBackup, PackagePlus, ShieldCheck, ShoppingCart, Store, TriangleAlert, Users, Wallet } from "lucide-react";
-import type { DayReportDto, Page, StockLevelDto } from "@pos/shared";
+import type { DayReportDto, Page, PayableRowDto, StockLevelDto, StockValueDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useMoney } from "@/lib/money";
@@ -53,6 +53,7 @@ export function DashboardPage() {
         )}
         {seesSales && today.data && <TopItems day={today.data} />}
         {can("stock.view") && <Attention />}
+        {(can("items.cost_view") || can("suppliers.manage") || can("supplier.pay")) && <Worth />}
         {(can("reports.cash") || can("cash.safe")) && today.data && <CashToday day={today.data} />}
         {seesSales && today.data && <OpenShifts day={today.data} />}
         <SetupAndBackup />
@@ -323,5 +324,37 @@ function SetupAndBackup() {
         </Card>
       )}
     </>
+  );
+}
+
+/** What the stock is worth at cost, and what we owe suppliers (overdue in red). */
+function Worth() {
+  const { t, f, number } = useI18n();
+  const { can, me } = useSession();
+  const money = useMoney();
+  const value = useQuery({ queryKey: ["stock-value", me.branchId], queryFn: () => api.get<StockValueDto>("/stock/value"), enabled: can("items.cost_view") });
+  const owe = useQuery({ queryKey: ["suppliers", "payables"], queryFn: () => api.get<PayableRowDto[]>("/suppliers/payables"), enabled: can("suppliers.manage") || can("supplier.pay") });
+  const total = owe.data?.reduce((n, r) => n + r.balance, 0) ?? 0;
+  const overdue = owe.data?.reduce((n, r) => n + r.overdue, 0) ?? 0;
+  return (
+    <Card className="flex flex-col gap-4 p-5">
+      {value.data && (
+        <Link to="/inventory" className="group">
+          <p className="text-xs text-ink-3">{t.dashboard.stockValue}</p>
+          <p className="text-2xl font-semibold tabular-nums text-ink group-hover:text-brand">{money.format(Math.round(value.data.valueMilli / 1000))}</p>
+          <p className="text-xs text-ink-3">
+            {f(t.dashboard.stockUnits, { n: number(value.data.units) })}
+            {value.data.missingCost > 0 && <span className="text-warn"> · {f(t.dashboard.noCostItems, { n: number(value.data.missingCost) })}</span>}
+          </p>
+        </Link>
+      )}
+      {owe.data && (
+        <Link to="/payables" className="group border-t border-line pt-4 first:border-t-0 first:pt-0">
+          <p className="text-xs text-ink-3">{t.payables.total}</p>
+          <p className="text-2xl font-semibold tabular-nums text-ink group-hover:text-brand">{money.format(total)}</p>
+          {overdue > 0 && <p className="text-xs font-medium text-danger">{t.payables.overdue}: {money.format(overdue)}</p>}
+        </Link>
+      )}
+    </Card>
   );
 }
