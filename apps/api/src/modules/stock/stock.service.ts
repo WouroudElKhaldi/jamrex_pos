@@ -260,11 +260,17 @@ export class StockService {
   async receive(input: ReceiveInput): Promise<GoodsReceiptDto> {
     const { branchId, actor } = this.ctx();
     const id = await this.db.write(async (tx) => {
-      const supplier = input.supplierId ? await this.suppliers.supplier(tx, input.supplierId, branchId) : null;
+      // against a purchase order: it must be approved and still open, and the goods come from its supplier
+      const po = input.purchaseOrderId ? await tx.purchaseOrder.findFirst({ where: { id: input.purchaseOrderId, branchId } }) : null;
+      if (input.purchaseOrderId && !po) throw new AppError("validation_failed", { purchaseOrderId: ["unknown_po"] });
+      if (po && po.status !== "APPROVED") throw new AppError("conflict", { purchaseOrderId: ["po_not_open"] });
+      if (po && input.supplierId && input.supplierId !== po.supplierId) throw new AppError("validation_failed", { supplierId: ["not_po_supplier"] });
+      const supplierId = po?.supplierId ?? input.supplierId;
+      const supplier = supplierId ? await this.suppliers.supplier(tx, supplierId, branchId) : null;
       if (supplier && !supplier.active) throw new AppError("validation_failed", { supplierId: ["supplier_inactive"] });
       const number = await nextNumber(tx, "receipt", branchId);
       const receipt = await tx.goodsReceipt.create({
-        data: { branchId, number, supplierId: supplier?.id ?? null, source: input.source || supplier?.name || "", reference: input.reference, note: input.note, actorId: actor.employeeId, actorName: actor.displayName },
+        data: { branchId, number, supplierId: supplier?.id ?? null, purchaseOrderId: po?.id ?? null, source: input.source || supplier?.name || "", reference: input.reference, note: input.note, actorId: actor.employeeId, actorName: actor.displayName },
       });
 
       // costs move per item as lines arrive, so two lines of the same item average correctly

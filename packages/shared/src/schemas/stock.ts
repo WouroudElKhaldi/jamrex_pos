@@ -20,6 +20,8 @@ export const receiveLineInput = z.object({
 export const receiveInput = z.object({
   /** a supplier on file: the delivery's cost is added to what we owe them (a purchase) */
   supplierId: id.optional(),
+  /** received against this approved purchase order (same supplier) */
+  purchaseOrderId: id.optional(),
   source: optionalText(120),
   reference: optionalText(60),
   note: optionalText(500),
@@ -169,3 +171,27 @@ export const purchaseReturnsQuery = z.object({
   actor: textFilter,
 });
 export type PurchaseReturnsQuery = z.infer<typeof purchaseReturnsQuery>;
+
+/** A purchase order: what we ask a supplier for. Costs are what we expect to pay. */
+export const purchaseOrderInput = z.object({
+  supplierId: id,
+  expectedOn: dayFilter,
+  note: optionalText(500),
+  lines: z
+    .array(z.object({ packId: id, qtyPacks: qty, packCostMilli: z.number().int().min(0).max(1_000_000_000_000), discountBp: z.number().int().min(0).max(10_000).default(0) }))
+    .min(1)
+    .max(500),
+});
+export type PurchaseOrderInput = z.infer<typeof purchaseOrderInput>;
+
+export const PO_STATES = ["draft", "approved", "partial", "received", "closed", "cancelled"] as const;
+export const purchaseOrdersQuery = z.object({
+  ...pagedQuery,
+  from: dayFilter,
+  to: dayFilter,
+  number: z.coerce.number().int().min(1).optional(),
+  supplierId: id.optional(),
+  state: z.enum(PO_STATES).optional(),
+  actor: textFilter,
+});
+export type PurchaseOrdersQuery = z.infer<typeof purchaseOrdersQuery>;

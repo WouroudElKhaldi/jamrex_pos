@@ -320,6 +320,29 @@ export interface GoodsReceiptDto {
   returned: number;
 }
 
+export type PurchaseOrderState = "draft" | "approved" | "partial" | "received" | "closed" | "cancelled";
+export interface PurchaseOrderDto {
+  id: string;
+  number: number;
+  supplierId: string;
+  supplierName: string;
+  /** draft → approved → partial (some arrived) → received (all arrived); or closed by hand, or cancelled */
+  state: PurchaseOrderState;
+  expectedOn: string | null;
+  note: string;
+  /** base minor units, what we expect to pay */
+  total: number;
+  actorName: string;
+  at: string;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  closedByName: string | null;
+  closedAt: string | null;
+  lines: { id: string; itemId: string; nameAr: string; nameEn: string; code: string; packId: string; packAr: string; packEn: string; qtyPacks: number; qtyBase: number; packCostMilli: number; discountBp: number; receivedPacks: number }[];
+  /** deliveries received against it */
+  receipts: { id: string; number: number; at: string; total: number }[];
+}
+
 export interface PurchaseReturnDto {
   id: string;
   number: number;
