@@ -86,16 +86,32 @@ body {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
-/* Printing a receipt: only the receipt, at thermal-paper width. */
-@media print {
-  body * { visibility: hidden; }
-  .receipt, .receipt * { visibility: visible; }
-  .receipt { position: absolute; inset: 0 auto auto 0; width: 80mm; border: 0; border-radius: 0; padding: 0; }
-  @page { size: 80mm auto; margin: 2mm; }
+/*
+ * The printer's copy of a receipt. It stays laid out off screen so its length can be measured;
+ * the page size is set for each print (see Receipt.tsx), since @page can't follow the content.
+ */
+.receipt-print {
+  position: fixed;
+  top: 0;
+  left: -200mm;
+  box-sizing: border-box;
+  width: 80mm;
+  padding: 3mm 4mm 8mm;
+  background: #fff;
+  visibility: hidden;
 }
 
-/* Printing a report: only the report, on A4. (A receipt on screen takes precedence: see above.) */
+/* Printing a receipt: only the receipt. Everything else leaves the page, so no blank pages follow. */
 @media print {
-  body:not(:has(.receipt)) .print-area, body:not(:has(.receipt)) .print-area * { visibility: visible; }
-  body:not(:has(.receipt)) .print-area { position: absolute; inset: 0; width: 100%; }
+  body:has(.receipt-print) { background: #fff; }
+  body:has(.receipt-print) > *:not(.receipt-print) { display: none; }
+  .receipt-print { position: static; visibility: visible; }
+  .receipt-print * { visibility: visible; }
+}
+
+/* Printing a report: only the report, on A4. (An open receipt takes precedence: see above.) */
+@media print {
+  body:not(:has(.receipt-print)) * { visibility: hidden; }
+  body:not(:has(.receipt-print)) .print-area, body:not(:has(.receipt-print)) .print-area * { visibility: visible; }
+  body:not(:has(.receipt-print)) .print-area { position: absolute; inset: 0; width: 100%; }
 }
