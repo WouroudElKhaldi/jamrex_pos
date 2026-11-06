@@ -4,9 +4,11 @@ import path from "node:path";
 import { Body, Controller, Get, Inject, Param, Post, Put } from "@nestjs/common";
 import {
   barcode,
+  cartonsInput,
   categoryInput,
   itemInput,
   itemQuery,
+  type CartonsInput,
   type CategoryDto,
   type CategoryInput,
   type ItemDto,
@@ -114,6 +116,12 @@ export class CatalogueController {
   @Post("items")
   createItem(@ZBody(itemInput) input: ItemInputParsed): Promise<ItemDto> {
     return this.items.create(input);
+  }
+
+  @RequirePermission("items.edit")
+  @Post("items/cartons")
+  addCartons(@ZBody(cartonsInput) input: CartonsInput): Promise<{ added: number; updated: number }> {
+    return this.items.addCartons(input);
   }
 
   @RequirePermission("items.edit")

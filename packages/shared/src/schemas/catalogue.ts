@@ -86,3 +86,17 @@ export const rateInput = z.object({
   note: optionalText(200),
 });
 export type RateInput = z.infer<typeof rateInput>;
+
+/**
+ * One carton size for several items at once (e.g. every scent of a dish gel comes 24 to a box).
+ * An item that already has a pack of this size gets it switched on, renamed and, if given, repriced.
+ */
+export const cartonsInput = z.object({
+  itemIds: z.array(id).min(1).max(200),
+  nameAr: text(40),
+  nameEn: text(40),
+  qtyBase: z.number().int().min(2).max(100_000),
+  /** retail price of one carton in base minor units; null = leave prices as they are */
+  price: amountMinor.nullable(),
+});
+export type CartonsInput = z.infer<typeof cartonsInput>;

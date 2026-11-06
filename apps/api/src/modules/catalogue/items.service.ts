@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { randomInt } from "node:crypto";
-import { normalizeSearch, type ItemDto, type ItemInputParsed, type ItemQuery, type Page, type PriceHistoryDto, type ScanResultDto } from "@pos/shared";
+import { normalizeSearch, type ItemDto, type CartonsInput, type ItemInputParsed, type ItemQuery, type Page, type PriceHistoryDto, type ScanResultDto } from "@pos/shared";
 import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
@@ -219,6 +219,37 @@ export class ItemsService {
       });
     });
     return this.get(id);
+  }
+
+  /** Adds (or updates) one carton size on several items; returns how many were added and updated. */
+  async addCartons(input: CartonsInput): Promise<{ added: number; updated: number }> {
+    if (input.price !== null && !(await this.can("items.price"))) throw new AppError("forbidden", { price: ["no_price_permission"] });
+    const actor = RequestContextStore.get().actor!;
+    return this.db.write(async (tx) => {
+      const items = await tx.item.findMany({ where: { id: { in: input.itemIds } }, include: { packs: true } });
+      if (items.length !== new Set(input.itemIds).size) throw new AppError("validation_failed", { itemIds: ["unknown_item"] });
+      const prices = await this.repo.currentPrices(items.flatMap((i) => i.packs.map((p) => p.id)));
+      let added = 0;
+      let updated = 0;
+      for (const item of items) {
+        const old = item.packs.find((p) => p.qtyBase === input.qtyBase);
+        const packId = old
+          ? (await tx.pack.update({ where: { id: old.id }, data: { kind: "CARTON", nameAr: input.nameAr, nameEn: input.nameEn, active: true } })).id
+          : (await tx.pack.create({ data: { itemId: item.id, kind: "CARTON", nameAr: input.nameAr, nameEn: input.nameEn, qtyBase: input.qtyBase } })).id;
+        if (old) updated++;
+        else added++;
+        if (input.price !== null && input.price !== (old ? (prices.get(old.id) ?? null) : null))
+          await tx.priceChange.create({ data: { packId, priceListId: RETAIL_LIST, amount: input.price, actorId: actor.employeeId, actorName: actor.displayName } });
+      }
+      await this.audit.record(tx, {
+        action: "item.add_cartons",
+        entity: "item",
+        entityId: items[0]!.id,
+        summary: `${input.nameEn} × ${input.qtyBase} on ${items.length} items`,
+        after: input,
+      });
+      return { added, updated };
+    });
   }
 
   private async assertCategory(tx: Tx, categoryId: string | null): Promise<void> {
