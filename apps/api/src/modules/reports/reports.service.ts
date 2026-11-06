@@ -1,0 +1,138 @@
+import { Injectable } from "@nestjs/common";
+import type { DayReportDto } from "@pos/shared";
+import { RequestContextStore } from "../../core/context/request-context";
+import { AppError } from "../../core/http/app-error";
+import { PrismaService } from "../../core/prisma/prisma.service";
+import { dayAfter, dayStart } from "../cash/cash.service";
+
+/** Hour of the day in the store's time zone. */
+const localHour = (d: Date, timeZone = process.env.TZ || "Asia/Beirut") => Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(d));
+
+/**
+ * Reports are queries over the ledgers: nothing is pre-computed, so no two reports can disagree,
+ * and running the same report again always gives the same answer.
+ */
+@Injectable()
+export class ReportsService {
+  constructor(private readonly db: PrismaService) {}
+
+  /** The end-of-day (Z) report for one branch and one calendar day. */
+  async day(date: string): Promise<DayReportDto> {
+    const branchId = RequestContextStore.get().branchId;
+    if (!branchId) throw new AppError("forbidden", { _: ["no_branch"] });
+    const from = dayStart(date);
+    const to = dayAfter(date);
+    const inDay = { gte: from, lt: to };
+
+    // ── sales ──
+    const sales = await this.db.sale.findMany({ where: { branchId, at: inDay }, include: { lines: true, voids: true } });
+    const kept = sales.filter((s) => s.voids.length === 0);
+    const voided = sales.filter((s) => s.voids.length > 0);
+    const returns = await this.db.saleReturn.findMany({ where: { branchId, at: inDay }, include: { lines: true } });
+    const returnsTotal = returns.reduce((n, r) => n + r.total, 0);
+    const total = kept.reduce((n, s) => n + s.total, 0);
+
+    // margin: what was paid minus the frozen cost of what left; returned goods give their margin back
+    let costMilli = 0;
+    let linesWithoutCost = 0;
+    const items = new Map<string, { itemId: string; nameAr: string; nameEn: string; qtyBase: number; amount: number }>();
+    for (const s of kept)
+      for (const l of s.lines) {
+        if (l.unitCostMilli === null) linesWithoutCost++;
+        else costMilli += l.unitCostMilli * l.qty * l.qtyBase;
+        const it = items.get(l.itemId) ?? { itemId: l.itemId, nameAr: l.nameAr, nameEn: l.nameEn, qtyBase: 0, amount: 0 };
+        it.qtyBase += l.qty * l.qtyBase;
+        it.amount += l.lineTotal;
+        items.set(l.itemId, it);
+      }
+    const saleLines = new Map((await this.db.saleLine.findMany({ where: { id: { in: returns.flatMap((r) => r.lines.map((l) => l.saleLineId)) } } })).map((l) => [l.id, l]));
+    for (const r of returns)
+      for (const l of r.lines) {
+        const sl = saleLines.get(l.saleLineId);
+        if (sl?.unitCostMilli != null) costMilli -= sl.unitCostMilli * l.qty * l.qtyBase;
+        const it = items.get(l.itemId);
+        if (it) {
+          it.qtyBase -= l.qty * l.qtyBase;
+          it.amount -= l.amount;
+        }
+      }
+    const net = total - returnsTotal;
+
+    const byHour = new Map<number, { hour: number; count: number; total: number }>();
+    for (const s of kept) {
+      const h = localHour(s.at);
+      const b = byHour.get(h) ?? { hour: h, count: 0, total: 0 };
+      b.count++;
+      b.total += s.total;
+      byHour.set(h, b);
+    }
+
+    // ── cash, per currency, in drawers and the safe (what can be counted) ──
+    const places = await this.db.cashPlace.findMany({ where: { branchId, kind: { in: ["DRAWER", "SAFE"] } }, select: { id: true } });
+    const moves = await this.db.cashMove.groupBy({
+      by: ["currency", "kind"],
+      where: { branchId, at: inDay, cashPlaceId: { in: places.map((p) => p.id) } },
+      _sum: { amount: true },
+    });
+    const cash: DayReportDto["cash"] = {};
+    for (const m of moves) {
+      const c = (cash[m.currency] ??= { sales: 0, change: 0, refunds: 0, expenses: 0, otherIncome: 0, transfers: 0, differences: 0, net: 0 });
+      const n = Number(m._sum.amount ?? 0n);
+      if (m.kind === "SALE") c.sales += n;
+      else if (m.kind === "CHANGE") c.change += n;
+      else if (m.kind === "REFUND") c.refunds += n;
+      else if (m.kind === "EXPENSE" || m.kind === "SUPPLIER_PAYMENT") c.expenses += n;
+      else if (m.kind === "OTHER_INCOME") c.otherIncome += n;
+      else if (m.kind === "TRANSFER") c.transfers += n;
+      else if (m.kind === "COUNT_DIFF") c.differences += n;
+      c.net += n;
+    }
+
+    // ── expenses paid that day, from any source ──
+    const expenses = await this.db.expense.findMany({ where: { branchId, paidAt: inDay }, select: { currency: true, amount: true } });
+    const expensesBy: Record<string, number> = {};
+    for (const e of expenses) expensesBy[e.currency] = (expensesBy[e.currency] ?? 0) + Number(e.amount);
+
+    // ── shifts that were open during the day ──
+    const shifts = await this.db.shift.findMany({
+      where: { branchId, openedAt: { lt: to }, OR: [{ closedAt: null }, { closedAt: { gte: from } }] },
+      include: { counts: true },
+      orderBy: { number: "asc" },
+    });
+
+    return {
+      date,
+      branchId,
+      sales: {
+        count: kept.length,
+        gross: kept.reduce((n, s) => n + s.subtotal, 0),
+        discounts: kept.reduce((n, s) => n + s.discount, 0),
+        total,
+        voids: { count: voided.length, total: voided.reduce((n, s) => n + s.total, 0) },
+        returns: { count: returns.length, total: returnsTotal },
+        net,
+        grossMargin: net - Math.round(costMilli / 1000),
+        linesWithoutCost,
+        averageBasket: kept.length ? Math.round(total / kept.length) : 0,
+      },
+      cash,
+      roundingMilli: kept.reduce((n, s) => n + s.roundingMilli, 0) + returns.reduce((n, r) => n + r.roundingMilli, 0),
+      expenses: { count: expenses.length, byCurrency: expensesBy },
+      shifts: shifts.map((s) => {
+        const close = s.counts.filter((c) => c.stage === "CLOSE");
+        return {
+          id: s.id,
+          number: s.number,
+          employeeName: s.employeeName,
+          cashPlaceId: s.cashPlaceId,
+          status: s.status,
+          openedAt: s.openedAt.toISOString(),
+          closedAt: s.closedAt?.toISOString() ?? null,
+          variance: close.length ? Object.fromEntries(close.map((c) => [c.currency, Number(c.counted - c.expected)])) : null,
+        };
+      }),
+      topItems: [...items.values()].filter((i) => i.qtyBase > 0).sort((a, b) => b.amount - a.amount).slice(0, 10),
+      byHour: [...byHour.values()].sort((a, b) => a.hour - b.hour),
+    };
+  }
+}
