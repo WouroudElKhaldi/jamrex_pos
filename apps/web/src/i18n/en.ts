@@ -151,6 +151,10 @@ export const en: Dict = {
     system: "System",
   },
   settings: {
+    salesRules: "Selling rules",
+    repReturns: "Sales reps can take returns",
+    repReturnsHint: "Their own sales only. Goods go back on their van and the refund comes from their drawer.",
+    repReturnLimit: "Highest value of one return",
     businessTitle: "Business details",
     businessSubtitle: "Name, colour and language",
     brandColor: "Brand colour",

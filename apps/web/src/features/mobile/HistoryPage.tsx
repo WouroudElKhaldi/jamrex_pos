@@ -6,14 +6,14 @@ import { api } from "@/lib/api";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { Badge, Card, EmptyState, Spinner } from "@/ui/layout";
-import { ReceiptView } from "../sell/Receipt";
+import { SaleSheet } from "../sales/SalesPage";
 
-/** The last sales this person may see, newest first. Tapping one shows its receipt, marked as a copy. */
+/** The last sales this person may see, newest first. Tapping one opens it: receipt, and a return if allowed. */
 export function HistoryPage() {
   const { t, f, dateTime } = useI18n();
   const money = useMoney();
   const sales = useQuery({ queryKey: ["sales", "mine"], queryFn: () => api.get<SaleDto[]>("/sales") });
-  const [open, setOpen] = useState<SaleDto | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-bold text-ink">{t.mobile.history}</h1>
@@ -24,7 +24,7 @@ export function HistoryPage() {
       ) : (
         <Card className="divide-y divide-line">
           {sales.data.map((s) => (
-            <button key={s.id} onClick={() => setOpen(s)} className="flex w-full items-center gap-3 px-4 py-3 text-start transition hover:bg-surface-2">
+            <button key={s.id} onClick={() => setOpen(s.id)} className="flex w-full items-center gap-3 px-4 py-3 text-start transition hover:bg-surface-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-ink">{s.customerName || f(t.customers.saleNo, { n: s.number })}</p>
                 <p className="text-xs text-ink-3"><bdi>#{s.number}</bdi> · {dateTime(s.at)}</p>
@@ -37,7 +37,7 @@ export function HistoryPage() {
           ))}
         </Card>
       )}
-      {open && <ReceiptView sale={open} copy onClose={() => setOpen(null)} />}
+      {open && <SaleSheet saleId={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

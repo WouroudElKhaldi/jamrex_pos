@@ -6,6 +6,8 @@ import {
   currencyInput,
   id as idSchema,
   locationInput,
+  salesRulesInput,
+  type SalesRules,
   type LocationDto,
   type LocationInput,
   type BranchDto,
@@ -26,6 +28,18 @@ export class BusinessController {
   @Get("business")
   get(): Promise<BusinessDto> {
     return this.business.get();
+  }
+
+  @RequirePermission("settings.manage")
+  @Get("settings/sales-rules")
+  salesRules(): Promise<SalesRules> {
+    return this.business.salesRules();
+  }
+
+  @RequirePermission("settings.manage")
+  @Put("settings/sales-rules")
+  updateSalesRules(@ZBody(salesRulesInput) input: SalesRules): Promise<SalesRules> {
+    return this.business.updateSalesRules(input);
   }
 
   @RequirePermission("settings.manage")

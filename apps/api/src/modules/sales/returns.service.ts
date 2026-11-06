@@ -19,7 +19,8 @@ const asRecord = (j: Prisma.JsonValue): Record<string, number> => (j && typeof j
  * Customer returns against a receipt. The refund is the returned goods' share of what was paid
  * (discounts included), handed back from the drawer of the shift taking the return, in the
  * currency the cashier picks at today's rate, rounded to a banknote with the rounding recorded.
- * Stock comes back to the shop floor, or is written off as damaged.
+ * Stock comes back to where the person taking the return is (a rep's van, else the shop floor),
+ * or is written off as damaged.
  */
 @Injectable()
 export class ReturnsService {
@@ -78,6 +79,7 @@ export class ReturnsService {
       if (!shift) throw new AppError("conflict", { _: ["no_open_shift"] });
       const sale = await tx.sale.findUnique({ where: { id: input.saleId }, include: { lines: true, voids: true } });
       if (!sale || sale.branchId !== branchId) throw new AppError("not_found");
+      if (g["sell.return"]?.scope === "OWN" && sale.employeeId !== actor.employeeId) throw new AppError("not_found");
       if (sale.voids.length) throw new AppError("conflict", { _: ["already_voided"] });
 
       // what of each line was already brought back

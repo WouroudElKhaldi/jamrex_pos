@@ -363,7 +363,8 @@ export class SalesService {
     const s = await this.db.sale.findUnique({ where: { id }, include: { lines: true, voids: true } });
     if (!s || s.branchId !== branchId) throw new AppError("not_found");
     const g = await this.grants();
-    if (g["sales.view"]?.scope === "OWN" && s.employeeId !== actor.employeeId && !g["sell.void"] && !g["sell.return"]) throw new AppError("not_found");
+    const returnsAny = g["sell.return"] && g["sell.return"].scope !== "OWN";
+    if (g["sales.view"]?.scope === "OWN" && s.employeeId !== actor.employeeId && !g["sell.void"] && !returnsAny) throw new AppError("not_found");
     return this.toDto(s, (await this.returnsOf([s.id])).get(s.id));
   }
 

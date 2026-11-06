@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
-import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto } from "@pos/shared";
+import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, SalesRules } from "@pos/shared";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
+import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { Button, Field, Input, Select, Switch } from "@/ui/controls";
 import { Alert, Badge, Card, PageHeader, Sheet, Spinner } from "@/ui/layout";
@@ -19,8 +20,54 @@ export function BusinessSettingsPage() {
   return (
     <>
       <PageHeader title={t.settings.businessTitle} subtitle={t.settings.businessSubtitle} />
-      {q.data ? <BusinessForm initial={q.data} /> : <Spinner />}
+      <div className="flex flex-col gap-6">
+        {q.data ? <BusinessForm initial={q.data} /> : <Spinner />}
+        <SalesRulesCard />
+      </div>
     </>
+  );
+}
+
+/** Shop-wide selling rules. The switch takes effect on a rep's next request, no sign-out needed. */
+function SalesRulesCard() {
+  const { t } = useI18n();
+  const err = useErrorText();
+  const money = useMoney();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["sales-rules"], queryFn: () => api.get<SalesRules>("/settings/sales-rules") });
+  const [limitText, setLimitText] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (rules: SalesRules) => api.put<SalesRules>("/settings/sales-rules", rules),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["sales-rules"] });
+      setLimitText(null);
+      toast("ok", t.app.saved);
+    },
+  });
+  if (!q.data) return null;
+  const rules = q.data;
+  const text = limitText ?? money.toInput(rules.repReturnLimit);
+  const limit = money.parse(text);
+  return (
+    <Card className="max-w-2xl p-6">
+      <h2 className="font-semibold text-ink">{t.settings.salesRules}</h2>
+      <div className="mt-4 flex flex-col gap-4">
+        {save.isError && <Alert>{err.message(save.error)}</Alert>}
+        <div>
+          <Switch checked={rules.repReturns} onChange={(repReturns) => save.mutate({ ...rules, repReturns })} label={t.settings.repReturns} disabled={save.isPending} />
+          <p className="mt-1 text-sm text-ink-3">{t.settings.repReturnsHint}</p>
+        </div>
+        {rules.repReturns && (
+          <div className="flex items-end gap-3">
+            <Field label={t.settings.repReturnLimit}>
+              {(p) => <Input {...p} value={text} onChange={(e) => setLimitText(e.target.value)} dir="ltr" inputMode="decimal" className="w-40" />}
+            </Field>
+            <Button variant="secondary" onClick={() => limit !== null && save.mutate({ ...rules, repReturnLimit: limit })} loading={save.isPending} disabled={limit === null || limit === rules.repReturnLimit}>{t.app.save}</Button>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }
 

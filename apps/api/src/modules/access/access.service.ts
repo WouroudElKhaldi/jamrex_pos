@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import {
+  SALES_RULES_KEY,
   SCOPE_RANK,
   permissionDef,
   resolvePermissions,
+  salesRulesInput,
   type EffectivePermissions,
   type PermissionKey,
   type Scope,
@@ -23,7 +25,7 @@ export class AccessService {
       include: { roles: { include: { role: { include: { permissions: true } } } }, overrides: true },
     });
     if (!e || !e.active) return {};
-    return resolvePermissions({
+    const permissions = resolvePermissions({
       isOwner: e.isOwner,
       branchId,
       roles: e.roles.map((er) => ({
@@ -33,6 +35,14 @@ export class AccessService {
       })),
       overrides: e.overrides.map((o) => ({ key: o.key, effect: o.effect, limit: toNum(o.limit), scope: o.scope })),
     });
+    // The owner's "reps can take returns" switch: their own sales only, up to the limit set with it.
+    // A person explicitly denied returns stays denied.
+    if (permissions["rep.app"] && !permissions["sell.return"] && !e.overrides.some((o) => o.key === "sell.return" && o.effect === "DENY")) {
+      const row = await tx.setting.findUnique({ where: { key: SALES_RULES_KEY } });
+      const rules = salesRulesInput.safeParse(row?.value);
+      if (rules.success && rules.data.repReturns) permissions["sell.return"] = { limit: rules.data.repReturnLimit, scope: "OWN" };
+    }
+    return permissions;
   }
 
   /** Branches an employee may act in: owners and all-branch roles → every active branch. */

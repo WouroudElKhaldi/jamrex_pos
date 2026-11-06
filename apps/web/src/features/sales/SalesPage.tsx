@@ -222,7 +222,7 @@ function ReturnSheet({ sale, onClose }: { sale: SaleDto; onClose(): void }) {
         lines: sale.lines.filter((l) => (qty[l.id] ?? 0) > 0).map((l) => ({ saleLineId: l.id, qty: qty[l.id], condition: condition[l.id] ?? "SELLABLE" })),
       }),
     onSuccess: async (r) => {
-      await Promise.all(["sales", "sale", "shift", "stock"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      await Promise.all(["sales", "sale", "shift", "stock", "my-stock", "my-day", "customers"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       toast("ok", f(t.sales.returnDone, { n: r.number }));
       onClose();
     },

@@ -153,6 +153,10 @@ export const ar = {
     system: "النظام",
   },
   settings: {
+    salesRules: "قواعد البيع",
+    repReturns: "الموزّعين بيقدروا ياخدوا مرتجع",
+    repReturnsHint: "من مبيعاتن هنّي بس. البضاعة بترجع عالفان والمبلغ بيطلع من صندوقن.",
+    repReturnLimit: "أعلى قيمة للمرتجع الواحد",
     businessTitle: "معلومات المحل",
     businessSubtitle: "الاسم واللون واللغة",
     brandColor: "لون المحل",

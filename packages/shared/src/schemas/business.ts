@@ -32,6 +32,17 @@ export const businessInput = z.object({
 });
 export type BusinessInput = z.infer<typeof businessInput>;
 
+/** Shop-wide selling rules, set by the owner in Settings. */
+export const salesRulesInput = z.object({
+  /** sales reps may take back goods from their own sales, on the road */
+  repReturns: z.boolean(),
+  /** the most one such return can be worth, base minor units */
+  repReturnLimit: z.number().int().min(0).max(100_000_000),
+});
+export type SalesRules = z.infer<typeof salesRulesInput>;
+export const SALES_RULES_KEY = "sales.rules";
+export const DEFAULT_SALES_RULES: SalesRules = { repReturns: false, repReturnLimit: 2000 };
+
 /**
  * First-run setup: creates the business, its currencies, the first branch and the owner.
  * Only accepted while the installation has no business yet.

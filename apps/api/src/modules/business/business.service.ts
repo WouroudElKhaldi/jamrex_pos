@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, CurrencyInput, LocationDto, LocationInput } from "@pos/shared";
+import { DEFAULT_SALES_RULES, SALES_RULES_KEY, salesRulesInput, type BranchDto, type BranchInput, type BusinessDto, type BusinessInput, type CurrencyDto, type CurrencyInput, type LocationDto, type LocationInput, type SalesRules } from "@pos/shared";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
@@ -24,6 +24,22 @@ export class BusinessService {
       const after = await tx.business.update({ where: { id: before.id }, data: input });
       await this.audit.record(tx, { action: "business.update", entity: "business", entityId: after.id, before: toBusinessDto(before), after: toBusinessDto(after) });
       return toBusinessDto(after);
+    });
+  }
+
+  // ── Selling rules ──
+  async salesRules(tx: Tx = this.db): Promise<SalesRules> {
+    const row = await tx.setting.findUnique({ where: { key: SALES_RULES_KEY } });
+    const parsed = salesRulesInput.safeParse(row?.value);
+    return parsed.success ? parsed.data : DEFAULT_SALES_RULES;
+  }
+
+  updateSalesRules(input: SalesRules): Promise<SalesRules> {
+    return this.db.write(async (tx) => {
+      const before = await this.salesRules(tx);
+      await tx.setting.upsert({ where: { key: SALES_RULES_KEY }, create: { key: SALES_RULES_KEY, value: input }, update: { value: input } });
+      await this.audit.record(tx, { action: "settings.sales_rules", entity: "setting", entityId: SALES_RULES_KEY, before, after: input });
+      return input;
     });
   }
 
