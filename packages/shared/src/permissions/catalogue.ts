@@ -89,6 +89,7 @@ export const PERMISSIONS = [
   p({ key: "po.create", module: "purchasing", ar: "إنشاء طلب شراء", en: "Create purchase orders", phase: 2 }),
   p({ key: "po.approve", module: "purchasing", ar: "اعتماد طلب شراء", en: "Approve purchase orders", limit: "amount", phase: 2 }),
   p({ key: "supplier.pay", module: "purchasing", ar: "الدفع للمورّد", en: "Pay suppliers", limit: "amount", sensitive: true, phase: 1 }),
+  p({ key: "supplier.return", module: "purchasing", ar: "إرجاع بضاعة للمورّد", en: "Return goods to suppliers", sensitive: true, phase: 1 }),
 
   // ── Customers ──
   p({ key: "customers.view", module: "customers", ar: "عرض الزبائن", en: "View customers", phase: 2 }),

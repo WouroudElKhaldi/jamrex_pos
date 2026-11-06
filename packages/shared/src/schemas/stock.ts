@@ -82,7 +82,7 @@ export function movingAverageCost(onHand: number, oldCostMilli: number | null, r
 }
 
 export const movementsQuery = z.object({
-  kind: z.enum(["RECEIVE", "SALE", "RETURN", "VOID", "ADJUST", "TRANSFER", "REPACK", "OPENING", "DELIVERY"]).optional(),
+  kind: z.enum(["RECEIVE", "SALE", "RETURN", "VOID", "ADJUST", "TRANSFER", "REPACK", "OPENING", "DELIVERY", "SUPPLIER_RETURN"]).optional(),
   reason: z.string().max(30).optional(),
   itemId: id.optional(),
   item: textFilter,
@@ -137,3 +137,33 @@ export const countsQuery = z.object({
   actor: textFilter,
 });
 export type CountsQuery = z.infer<typeof countsQuery>;
+
+export const PURCHASE_RETURN_REASONS = ["damaged", "expired", "wrong", "extra", "other"] as const;
+
+/** Goods from a purchase going back to its supplier: whole packs, at most what is left of each line. */
+export const purchaseReturnInput = z.object({
+  receiptId: id,
+  reason: z.enum(PURCHASE_RETURN_REASONS),
+  /** the supplier's credit note number, if they gave one */
+  reference: optionalText(60),
+  note: optionalText(500),
+  lines: z
+    .array(z.object({ receiptLineId: id, qtyPacks: qty }))
+    .min(1)
+    .max(500)
+    .refine((ls) => new Set(ls.map((l) => l.receiptLineId)).size === ls.length, "duplicate_line"),
+});
+export type PurchaseReturnInput = z.infer<typeof purchaseReturnInput>;
+
+export const purchaseReturnsQuery = z.object({
+  ...pagedQuery,
+  from: dayFilter,
+  to: dayFilter,
+  number: z.coerce.number().int().min(1).optional(),
+  supplierId: id.optional(),
+  receiptId: id.optional(),
+  reason: z.enum(PURCHASE_RETURN_REASONS).optional(),
+  reference: textFilter,
+  actor: textFilter,
+});
+export type PurchaseReturnsQuery = z.infer<typeof purchaseReturnsQuery>;

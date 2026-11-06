@@ -311,9 +311,28 @@ export interface GoodsReceiptDto {
   actorName: string;
   at: string;
   /** qtyBase is the pack's size: units received = qtyPacks × qtyBase */
-  lines: { itemId: string; nameAr: string; nameEn: string; packId: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number }[];
+  lines: { id: string; itemId: string; nameAr: string; nameEn: string; packId: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number; returnedPacks: number }[];
   /** what the delivery cost, base minor units */
   total: number;
+  /** what was sent back to the supplier since, base minor units */
+  returned: number;
+}
+
+export interface PurchaseReturnDto {
+  id: string;
+  number: number;
+  supplierId: string;
+  supplierName: string;
+  receiptId: string;
+  receiptNumber: number;
+  reason: "damaged" | "expired" | "wrong" | "extra" | "other";
+  reference: string;
+  note: string;
+  /** what came off the supplier's account, base minor units */
+  total: number;
+  actorName: string;
+  at: string;
+  lines: { itemId: string; nameAr: string; nameEn: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number }[];
 }
 
 export interface StockCountDto {
