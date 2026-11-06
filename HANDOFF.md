@@ -50,6 +50,10 @@ Phase 1 so far:
   Pages `/finance/categories`, `/finance/income`, `/finance/transfers`, `/finance/accounts`, `/finance/statement`: all checked in the browser.
 - Barcode labels `/labels`: Code 128 encoder in `packages/shared/src/text/code128.ts` (6 tests pass), thermal 50×30 / 38×25 and A4 3×8.
   Preview checked in the browser (item added, barcode + price render). NOT yet test-printed or scanned with a real scanner.
+- Reports (2026-11-06): API `GET /reports/items` (sales per item, voids excluded, returns by return day, cost/margin only with
+  reports.margin) and `GET /reports/stock` (opening, received, sold, returned, corrected, closing per item; transfers and opened
+  cartons net out). Pages `/reports/sales` (margin %, CSV export with reports.export), `/reports/best-sellers` (by qty or value,
+  top 10/20/50), `/reports/stock-history` (with totals row). Checked in the browser; numbers reconcile with the ledgers.
 
 ## Git
 
@@ -60,7 +64,7 @@ The owner's global `commit-msg` hook rejects any AI attribution in commit messag
 ## Next, in order
 
 1. Test-print a label and scan it with a real scanner.
-2. Reports: `/reports/sales` (by item), `/reports/best-sellers`, `/reports/stock-history`, later margin by month.
+2. Margin by month report `/reports/margin` (still "soon" in the menu); can reuse `/reports/items` per month.
 3. Dashboard rebuilt around today (sales, cash, low stock, rate status).
 4. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
 5. Phase 2: customers, suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
