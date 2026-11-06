@@ -11,6 +11,7 @@ import { Button, Field, Input, Select, Switch } from "@/ui/controls";
 import { Alert, Badge, Sheet } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
 import { categoriesQuery } from "./ProductsPage";
+import { PhotoPicker } from "./PhotoPicker";
 
 /** A pack as edited on screen: prices and barcodes stay text until saved. */
 interface PackDraft {
@@ -176,9 +177,11 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
           <Field label={t.products.code} hint={t.products.codeHint} error={err.field(save.error, "code")}>
             {(p) => <Input {...p} value={d.code} disabled={!canEdit} onChange={(e) => setD({ ...d, code: e.target.value.toUpperCase() })} dir="ltr" />}
           </Field>
-          <Field label={t.products.image} error={err.field(save.error, "imageUrl")} className="sm:col-span-2">
-            {(p) => <Input {...p} value={d.imageUrl} disabled={!canEdit} onChange={(e) => setD({ ...d, imageUrl: e.target.value })} dir="ltr" placeholder="https://" />}
-          </Field>
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <span className="text-sm font-medium text-ink">{t.products.image}</span>
+            <PhotoPicker value={d.imageUrl} disabled={!canEdit} onChange={(url) => setD((cur) => ({ ...cur, imageUrl: url }))} />
+            {err.field(save.error, "imageUrl") && <p className="text-xs text-danger">{err.field(save.error, "imageUrl")}</p>}
+          </div>
         </section>
 
         <section className="flex flex-col gap-3">
