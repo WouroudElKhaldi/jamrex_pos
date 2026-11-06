@@ -423,9 +423,11 @@ model PriceList {
   /// minimum quantity in base units for this list to apply (phase 2)
   minQtyBase Int      @default(1)
   active     Boolean  @default(true)
+  sortOrder  Int      @default(0)
   createdAt  DateTime @default(now())
 
-  prices PriceChange[]
+  prices    PriceChange[]
+  customers Customer[]
 }
 
 /// APPEND-ONLY. A price set for a pack in a price list. The current price is the newest row.
@@ -1159,6 +1161,9 @@ model Customer {
   notes       String   @default("")
   /// the most they may owe, base minor units; 0 = cash only
   creditLimit Int      @default(0)
+  /// the prices they buy at; null = retail
+  priceListId String?
+  priceList   PriceList? @relation(fields: [priceListId], references: [id], onDelete: SetNull)
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
