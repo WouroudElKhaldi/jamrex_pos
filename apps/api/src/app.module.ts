@@ -50,6 +50,8 @@ import { VansService } from "./modules/vans/vans.service";
 import { CustomersController } from "./modules/customers/customers.controller";
 import { CustomersService } from "./modules/customers/customers.service";
 import { DebtLedger } from "./modules/customers/debt.ledger";
+import { DocumentsController } from "./modules/sales/documents.controller";
+import { DocumentsService } from "./modules/sales/documents.service";
 import { SupplierLedger } from "./modules/suppliers/supplier.ledger";
 import { SuppliersController } from "./modules/suppliers/suppliers.controller";
 import { SuppliersService } from "./modules/suppliers/suppliers.service";
@@ -62,7 +64,7 @@ import { PushService } from "./modules/push/push.service";
     // general request ceiling per client; sensitive routes set their own tighter limits
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
   ],
-  controllers: [SettingsController, SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, SuppliersController, PushController],
+  controllers: [SettingsController, SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, SuppliersController, DocumentsController, PushController],
   providers: [
     { provide: ENV, useFactory: () => loadEnv() },
     AuditService,
@@ -95,6 +97,7 @@ import { PushService } from "./modules/push/push.service";
     CustomersService,
     SupplierLedger,
     SuppliersService,
+    DocumentsService,
     // order matters: rate limit → CSRF → authentication & permissions
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },

@@ -324,6 +324,11 @@ export class SalesService {
 
       if (customer && credit > 0) await this.debts.post(tx, [{ branchId, customerId: customer.id, amount: credit, kind: "SALE", refType: "sale", refId: sale.id }]);
 
+      if (input.quoteId) {
+        const taken = await tx.quote.updateMany({ where: { id: input.quoteId, branchId, status: "OPEN" }, data: { status: "ACCEPTED", saleId: sale.id, closedById: actor.employeeId, closedByName: actor.displayName, closedAt: new Date() } });
+        if (taken.count === 0) throw new AppError("conflict", { quoteId: ["quote_not_open"] });
+      }
+
       await this.audit.record(tx, { action: "sale.create", entity: "sale", entityId: sale.id, summary: `Sale #${number}: ${cart.total} (${lines.length} line(s))${credit ? `, ${credit} on account` : ""}` });
       return sale.id;
     }).catch((e: unknown) => {
@@ -373,6 +378,13 @@ export class SalesService {
   }
 
   // ───────────── reading ─────────────
+
+  /** A sale as printed on a document (an invoice): the document's own permission decides who sees it. */
+  async forDocument(id: string, branchId: string): Promise<SaleDto> {
+    const s = await this.db.sale.findUnique({ where: { id }, include: { lines: true, voids: true } });
+    if (!s || s.branchId !== branchId) throw new AppError("not_found");
+    return this.toDto(s, (await this.returnsOf([s.id])).get(s.id));
+  }
 
   async get(id: string): Promise<SaleDto> {
     const { branchId, actor } = this.ctx();

@@ -62,8 +62,8 @@ export const PERMISSIONS = [
 
   // ── Sales history ──
   p({ key: "sales.view", module: "sales", ar: "عرض المبيعات", en: "View sales", scoped: true, phase: 1 }),
-  p({ key: "sales.invoice", module: "sales", ar: "إصدار فاتورة", en: "Issue invoices", phase: 2 }),
-  p({ key: "sales.quote", module: "sales", ar: "عرض سعر", en: "Create quotes", phase: 2 }),
+  p({ key: "sales.invoice", module: "sales", ar: "إصدار فاتورة", en: "Issue invoices", phase: 1 }),
+  p({ key: "sales.quote", module: "sales", ar: "عرض سعر", en: "Create quotes", phase: 1 }),
 
   // ── Products ──
   p({ key: "items.view", module: "products", ar: "عرض الأصناف", en: "View items", phase: 1 }),

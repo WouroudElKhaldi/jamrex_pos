@@ -35,6 +35,8 @@ export const saleInput = z
      * differs, so a stale screen never charges a price nobody saw
      */
     expectedTotal: z.number().int().min(0),
+    /** the quotation this sale takes up; it's marked accepted */
+    quoteId: id.optional(),
   })
   .refine((s) => Object.values(s.tendered).some((n) => n > 0) || s.expectedTotal === 0 || s.creditAmount >= s.expectedTotal, { message: "nothing_tendered", path: ["tendered"] })
   .refine((s) => s.creditAmount === 0 || !!s.customerId, { message: "credit_needs_customer", path: ["customerId"] })

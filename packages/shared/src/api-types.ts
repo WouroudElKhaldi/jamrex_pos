@@ -812,3 +812,61 @@ export interface PayableRowDto {
   balance: number;
   lastPaymentAt: string | null;
 }
+
+export type QuoteStatus = "OPEN" | "EXPIRED" | "ACCEPTED" | "CANCELLED";
+
+export interface QuoteLineDto {
+  packId: string;
+  nameAr: string;
+  nameEn: string;
+  qty: number;
+  unitPrice: number;
+  discountBp: number;
+  lineTotal: number;
+}
+
+export interface QuoteDto {
+  id: string;
+  number: number;
+  at: string;
+  customerId: string | null;
+  customerName: string;
+  priceList: PriceListKey;
+  taxBp: number;
+  subtotal: number;
+  discount: number;
+  total: number;
+  discountBp: number;
+  validUntil: string;
+  note: string;
+  /** EXPIRED: still open, but past its date */
+  status: QuoteStatus;
+  /** the sale that took it up */
+  saleId: string | null;
+  saleNumber: number | null;
+  closedByName: string | null;
+  closedAt: string | null;
+  actorName: string;
+  lines: QuoteLineDto[];
+}
+
+export interface InvoiceDto {
+  id: string;
+  number: number;
+  at: string;
+  saleId: string;
+  saleNumber: number;
+  customerId: string | null;
+  customerName: string;
+  customerAddress: string;
+  customerPhone: string;
+  customerTaxNumber: string;
+  note: string;
+  actorName: string;
+  total: number;
+  voided: boolean;
+}
+
+export interface InvoiceDetailDto extends InvoiceDto {
+  sale: SaleDto;
+}
