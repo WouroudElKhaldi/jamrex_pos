@@ -12,6 +12,7 @@ import { CountSheet } from "./CountSheet";
 import { ItemStockSheet } from "./ItemStockSheet";
 import { ReceiveSheet } from "./ReceiveSheet";
 import { itemLabel, locationsQuery, useQtyText } from "./shared";
+import { fetchAllPages } from "@/ui/export";
 
 const ALERT_TONE: Record<StockAlert, "danger" | "warn" | "brand"> = { OUT: "danger", LOW: "warn", RESTOCK: "brand" };
 
@@ -42,9 +43,30 @@ export function InventoryPage({ mode = "all" }: { mode?: "all" | "low" }) {
   const rows = levels.data?.pages.flatMap((p) => p.items) ?? [];
   const locs = locations.data?.filter((l) => l.active) ?? [];
 
+  // all matching items (not only the loaded page), units per location and in total
+  const exportRows = async () => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (alert) p.set("alert", alert);
+    const all = await fetchAllPages<StockLevelDto>(`/stock?${p}`);
+    return [
+      [t.products.code, t.stockPages.item, ...locs.map((l) => pick(l)), t.inventory.total, t.products.lowStock],
+      ...all.map((r) => [
+        r.item.code,
+        itemLabel(r.item, locale),
+        ...locs.map((l) => {
+          const at = r.locations.find((x) => x.locationId === l.id);
+          return (at?.sealed ?? 0) + (at?.loose ?? 0);
+        }),
+        r.total,
+        r.item.lowStockLevel,
+      ]),
+    ];
+  };
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={mode === "low" ? t.stockPages.lowTitle : t.inventory.title}
         subtitle={mode === "low" ? t.stockPages.lowSubtitle : t.inventory.subtitle}
         actions={

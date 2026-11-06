@@ -13,6 +13,7 @@ import { CountSheet } from "./CountSheet";
 import { ItemStockSheet } from "./ItemStockSheet";
 import { ReceiveSheet } from "./ReceiveSheet";
 import { ItemPicker, itemLabel, locationsQuery } from "./shared";
+import { useMajor } from "@/ui/export";
 
 /** milli-minor cost × units → minor units, rounded half away from zero */
 const costOf = (qty: number, unitCostMilli: number | null) => (unitCostMilli === null ? null : Math.round((qty * unitCostMilli) / 1000));
@@ -112,9 +113,18 @@ export function ReceiptsPage() {
   const receipts = useQuery({ queryKey: ["stock-receipts"], queryFn: () => api.get<GoodsReceiptDto[]>("/stock/receipts") });
   const total = (r: GoodsReceiptDto) => r.lines.reduce((s, l) => s + (costOf(l.qtyBase, l.unitCostMilli) ?? 0), 0);
 
+  const exMajor = useMajor();
+  // one row per received line
+  const exportRows = () => [
+    [t.exporting.number, t.stockPages.date, t.inventory.source, t.inventory.reference, t.stockPages.item, t.inventory.qtyPacks, t.inventory.qtyUnits, t.inventory.location, t.stockPages.cost, t.stockPages.by, t.stockPages.note],
+    ...(receipts.data ?? []).flatMap((r) =>
+      r.lines.map((l) => [r.number, dateTime(r.at), r.source, r.reference, locale === "ar" ? l.nameAr : l.nameEn, l.qtyPacks, l.qtyBase, locName(l.locationId), exMajor(costOf(l.qtyBase, l.unitCostMilli)), r.actorName, r.note]),
+    ),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.stockPages.receiptsTitle}
         subtitle={t.stockPages.receiptsSubtitle}
         actions={can("stock.receive") && <Button icon={<PackagePlus className="size-4" />} onClick={() => setReceiving(true)}>{t.inventory.receive}</Button>}
@@ -224,9 +234,25 @@ export function AdjustmentsPage() {
     return { added, removed, loss };
   }, [rows]);
 
+  const exMajor = useMajor();
+  const exportRows = () => [
+    [t.stockPages.date, t.products.code, t.stockPages.item, t.inventory.reason, t.inventory.qtyUnits, t.inventory.location, t.stockPages.value, t.stockPages.by, t.stockPages.note],
+    ...rows.map((m) => [
+      dateTime(m.at),
+      m.item.code,
+      itemLabel(m.item, locale),
+      t.inventory.reasons[m.reason as (typeof ADJUST_REASONS)[number]] ?? m.reason,
+      m.qtyBase,
+      locName(m.locationId),
+      exMajor(costOf(Math.abs(m.qtyBase), m.unitCostMilli)),
+      m.actorName,
+      m.note,
+    ]),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.stockPages.adjTitle}
         subtitle={t.stockPages.adjSubtitle}
         actions={can("stock.adjust") && <Button icon={<ClipboardList className="size-4" />} onClick={() => setAdding(true)}>{t.stockPages.newAdjust}</Button>}
@@ -316,9 +342,14 @@ export function TransfersPage() {
     });
   }, [moves.data]);
 
+  const exportRows = () => [
+    [t.stockPages.date, t.products.code, t.stockPages.item, t.inventory.qtyUnits, t.inventory.from, t.inventory.to, t.stockPages.by, t.stockPages.note],
+    ...transfers.map((x) => [dateTime(x.at), x.item.code, itemLabel(x.item, locale), x.qty, x.from ? locName(x.from) : "", x.to ? locName(x.to) : "", x.by, x.note]),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.stockPages.trTitle}
         subtitle={t.stockPages.trSubtitle}
         actions={can("stock.transfer") && <Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setAdding(true)}>{t.stockPages.newTransfer}</Button>}
@@ -392,9 +423,17 @@ export function CountsPage() {
     return { short, over };
   };
 
+  // one row per counted line, so the differences can be checked in Excel
+  const exportRows = () => [
+    [t.stockPages.date, t.inventory.location, t.stockPages.item, t.inventory.expected, t.inventory.counted, t.inventory.difference, t.stockPages.by, t.exporting.note],
+    ...(counts.data ?? []).flatMap((c) =>
+      c.lines.map((l) => [dateTime(c.startedAt), locName(c.locationId), itemLabel(l.item, locale), l.expected, l.counted, l.counted - l.expected, l.countedBy, c.status === "APPROVED" ? f(t.stockPages.approvedBy, { name: c.approvedBy ?? "" }) : c.status]),
+    ),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.stockPages.countsTitle}
         subtitle={t.stockPages.countsSubtitle}
         actions={<Button icon={<ClipboardList className="size-4" />} onClick={() => setCounting(true)}>{hasOpen ? t.stockPages.continueCount : t.inventory.startCount}</Button>}
