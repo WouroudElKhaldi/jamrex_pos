@@ -20,5 +20,7 @@ export default defineConfig({
     // ws: the live van tracking socket (/api/vans/socket) goes through the same proxy
     proxy: { "/api": { target: "http://127.0.0.1:3101", changeOrigin: false, ws: true } },
   },
+  // pre-bundled up front: a dependency found mid-session leaves open pages blank until Vite re-optimises
+  optimizeDeps: { include: ["react-dom"] },
   build: { sourcemap: false, target: "es2022" },
 });

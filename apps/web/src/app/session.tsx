@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, type ReactN
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MeDto, PermissionKey } from "@pos/shared";
 import { api, ApiFailure, setApiBranch } from "@/lib/api";
+import { dropDevicePush } from "@/lib/pwa";
 
 const BRANCH_KEY = "pos.branch";
 
@@ -60,6 +61,7 @@ export function SessionProvider({ me, children }: { me: MeDto; children: ReactNo
 
   const signOut = useCallback(async () => {
     try {
+      await dropDevicePush();
       await api.post("/auth/logout");
     } finally {
       qc.clear();
