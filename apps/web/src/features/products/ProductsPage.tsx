@@ -11,6 +11,7 @@ import { Button, Input } from "@/ui/controls";
 import { Badge, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 import { CategoriesSheet } from "./CategoriesSheet";
 import { ItemEditor } from "./ItemEditor";
+import { fetchAllPages, useMajor } from "@/ui/export";
 
 export const categoriesQuery = { queryKey: ["categories"], queryFn: () => api.get<CategoryDto[]>("/categories") } as const;
 
@@ -47,9 +48,39 @@ export function ProductsPage() {
     return { name: pick(i), extra };
   };
 
+  const major = useMajor();
+  // every item matching the current search and category, one row per pack (single, carton…)
+  const exportRows = async () => {
+    const params = new URLSearchParams({ active: "all" });
+    if (q) params.set("q", q);
+    if (categoryId) params.set("categoryId", categoryId);
+    const all = await fetchAllPages<ItemDto>(`/items?${params}`);
+    const withCost = all.some((i) => i.costMilli != null);
+    const x = t.exporting;
+    return [
+      [t.products.code, t.products.nameAr, t.products.nameEn, locale === "ar" ? t.products.sizeAr : t.products.sizeEn, locale === "ar" ? t.products.variantAr : t.products.variantEn, t.products.category, x.pack, t.products.qtyBase, t.products.barcodes, t.products.price, ...(withCost ? [t.products.cost] : []), x.active],
+      ...all.flatMap((i) =>
+        i.packs.map((p) => [
+          i.code,
+          i.nameAr,
+          i.nameEn,
+          locale === "ar" ? i.sizeAr : i.sizeEn,
+          locale === "ar" ? i.variantAr : i.variantEn,
+          catName(i.categoryId),
+          pick(p),
+          p.qtyBase,
+          p.barcodes.join(" "),
+          major(p.price),
+          ...(withCost ? [i.costMilli == null ? null : (major(Math.round((i.costMilli * p.qtyBase) / 1000)) ?? null)] : []),
+          i.active && p.active ? x.yes : x.no,
+        ]),
+      ),
+    ];
+  };
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.products.title}
         subtitle={t.products.subtitle}
         actions={

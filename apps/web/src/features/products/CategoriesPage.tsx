@@ -12,9 +12,14 @@ export function CategoriesPage() {
   const { t } = useI18n();
   const categories = useQuery(categoriesQuery);
   const [adding, setAdding] = useState(false);
+  const exportRows = () => [
+    [t.settings.nameAr, t.settings.nameEn, t.menu.products, t.exporting.active],
+    ...(categories.data ?? []).map((c) => [c.nameAr, c.nameEn, c.itemCount, c.active ? t.exporting.yes : t.exporting.no]),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.menu.categories}
         subtitle={t.morePages.categoriesSubtitle}
         actions={<Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} disabled={adding}>{t.products.addCategory}</Button>}
