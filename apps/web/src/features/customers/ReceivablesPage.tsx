@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Wallet } from "lucide-react";
@@ -6,6 +7,7 @@ import { api } from "@/lib/api";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { stamp, useMajor } from "@/ui/export";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 
 const BUCKETS = ["current", "d31", "d61", "d91"] as const;
@@ -16,6 +18,15 @@ export function ReceivablesPage() {
   const money = useMoney();
   const major = useMajor();
   const rows = useQuery({ queryKey: ["customers", "receivables"], queryFn: () => api.get<ReceivableRowDto[]>("/customers/receivables") });
+  const listFilters = useMemo<Filter<NonNullable<typeof rows.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.name} ${r.phone}` },
+      { key: "balance", label: t.customers.owes, kind: "money", get: (r) => r.balance },
+      { key: "late", label: t.customers.buckets.d91, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.d91 > 0 ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<NonNullable<typeof rows.data>[number]>({ rows: rows.data, filters: listFilters, loading: rows.isPending });
   const sum = (k: "balance" | (typeof BUCKETS)[number]) => (rows.data ?? []).reduce((n, r) => n + r[k], 0);
   const exportRows = () => [
     [t.customers.name, t.customers.phone, t.customers.owes, ...BUCKETS.map((b) => t.customers.buckets[b]), t.customers.lastPayment],
@@ -24,6 +35,7 @@ export function ReceivablesPage() {
   return (
     <>
       <PageHeader exportRows={exportRows} title={t.customers.receivables} subtitle={t.customers.receivablesSubtitle} />
+      <FilterBar list={list} />
       {rows.isPending ? (
         <Spinner />
       ) : !rows.data?.length ? (
@@ -40,7 +52,7 @@ export function ReceivablesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {rows.data.map((r) => (
+              {list.rows.map((r) => (
                 <tr key={r.customerId}>
                   <td className="px-4 py-2.5"><Link to={`/customers/${r.customerId}`} className="font-medium text-ink hover:text-brand">{r.name}</Link></td>
                   <td className="px-4 py-2.5 text-end font-semibold tabular-nums text-ink">{money.format(r.balance)}</td>
@@ -58,6 +70,7 @@ export function ReceivablesPage() {
           </table>
         </Card>
       )}
+      <Pager list={list} />
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Crown, KeyRound, LogOut, Lock, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { PERMISSIONS, type BranchDto, type EmployeeDto, type EmployeeUpdateInput, type RoleDto } from "@pos/shared";
@@ -8,6 +8,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Button, Field, Input, Select, Switch } from "@/ui/controls";
 import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { useToast } from "@/ui/toast";
 
 type Draft = EmployeeUpdateInput & { id?: string; password: string; isOwner: boolean };
@@ -21,6 +22,14 @@ export function StaffPage() {
   const { t, pick, ago } = useI18n();
   const { me, can } = useSession();
   const employees = useQuery({ queryKey: ["employees"], queryFn: () => api.get<EmployeeDto[]>("/employees") });
+  const listFilters = useMemo<Filter<NonNullable<typeof employees.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.displayName} ${r.username} ${r.email ?? ""}` },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<NonNullable<typeof employees.data>[number]>({ rows: employees.data, filters: listFilters, loading: employees.isPending });
   const roles = useRoles();
   const branches = useBranches();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -67,6 +76,7 @@ export function StaffPage() {
         subtitle={t.staff.subtitle}
         actions={canEdit && <Button icon={<UserPlus className="size-4" />} onClick={() => setDraft(blank())}>{t.staff.add}</Button>}
       />
+      <FilterBar list={list} />
       {employees.isPending ? (
         <Spinner />
       ) : employees.isError ? (
@@ -76,7 +86,7 @@ export function StaffPage() {
       ) : (
         <Card className="overflow-hidden">
           <ul className="divide-y divide-line">
-            {employees.data.map((e) => {
+            {list.rows.map((e) => {
               const editable = canEdit && e.id !== me.id && (!e.isOwner || me.isOwner);
               return (
                 <li key={e.id}>
@@ -141,6 +151,7 @@ export function StaffPage() {
           </ul>
         </Card>
       )}
+      <Pager list={list} />
       {draft && roles.data && branches.data && (
         <EmployeeEditor draft={draft} roles={roles.data} branches={branches.data} onClose={() => setDraft(null)} />
       )}

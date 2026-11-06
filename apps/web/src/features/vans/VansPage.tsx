@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Route, Truck } from "lucide-react";
@@ -9,6 +9,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Button, Field, Input, Switch } from "@/ui/controls";
 import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { useToast } from "@/ui/toast";
 
 type Draft = VanInput & { id?: string };
@@ -18,8 +19,26 @@ export function VansPage() {
   const { t, f, dateTime } = useI18n();
   const { me, can } = useSession();
   const vans = useQuery({ queryKey: ["vans", "list", me.branchId], queryFn: () => api.get<VanDto[]>("/vans") });
+  const vanListFilters = useMemo<Filter<NonNullable<typeof vans.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.name} ${r.plate}` },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list: vanList } = useClientList<NonNullable<typeof vans.data>[number]>({ rows: vans.data, filters: vanListFilters, loading: vans.isPending });
   const canMap = can("vans.view_map");
   const trips = useQuery({ queryKey: ["vans", "trips", me.branchId], queryFn: () => api.get<TripDto[]>("/vans/trips?limit=100"), enabled: canMap });
+  const tripListFilters = useMemo<Filter<NonNullable<typeof trips.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.vanName} ${r.employeeName} ${r.destination}` },
+      { key: "van", label: t.vans.van, kind: "select", get: (r) => r.vanName },
+      { key: "driver", label: t.vans.driver, kind: "select", get: (r) => r.employeeName },
+      { key: "started", label: t.vans.started, kind: "date", params: ["startedFrom", "startedTo"], get: (r) => r.startedAt },
+    ],
+    [t],
+  );
+  const { list: tripList } = useClientList<NonNullable<typeof trips.data>[number]>({ rows: trips.data, filters: tripListFilters, loading: trips.isPending });
   const [draft, setDraft] = useState<Draft | null>(null);
   const canEdit = can("vans.manage");
   const exportRows = () => [
@@ -35,13 +54,14 @@ export function VansPage() {
         exportRows={canMap ? exportRows : undefined}
         actions={canEdit && <Button icon={<Plus className="size-4" />} onClick={() => setDraft({ name: "", plate: "", active: true })}>{t.vans.add}</Button>}
       />
+      <FilterBar list={vanList} />
       {vans.isPending ? (
         <Spinner />
       ) : !vans.data?.length ? (
         <EmptyState icon={<Truck className="size-6" />} title={t.vans.noVans} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {vans.data.map((v) => (
+          {vanList.rows.map((v) => (
             <button key={v.id} className="text-start disabled:cursor-default" disabled={!canEdit} onClick={() => setDraft({ id: v.id, name: v.name, plate: v.plate, active: v.active })}>
               <Card className="flex items-start gap-4 p-5 transition hover:border-brand">
                 <div className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand">
@@ -60,11 +80,13 @@ export function VansPage() {
           ))}
         </div>
       )}
+      <Pager list={vanList} />
 
       {canMap && (
         <section className="mt-10">
           <h2 className="text-lg font-semibold text-ink">{t.vans.history}</h2>
           <p className="mb-4 text-sm text-ink-2">{t.vans.historySubtitle}</p>
+          <FilterBar list={tripList} />
           {trips.isPending ? (
             <Spinner />
           ) : !trips.data?.length ? (
@@ -83,7 +105,7 @@ export function VansPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {trips.data.map((x) => (
+                  {tripList.rows.map((x) => (
                     <tr key={x.id} className="border-b border-line last:border-0">
                       <td className="px-4 py-3 font-medium text-ink"><bdi>{x.vanName}</bdi></td>
                       <td className="px-4 py-3 text-ink-2"><bdi>{x.employeeName}</bdi></td>
@@ -105,6 +127,7 @@ export function VansPage() {
               </table>
             </Card>
           )}
+          <Pager list={tripList} />
         </section>
       )}
       {draft && <VanEditor draft={draft} onClose={() => setDraft(null)} />}

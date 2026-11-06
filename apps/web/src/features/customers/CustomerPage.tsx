@@ -14,6 +14,7 @@ import { Button, Field, Input } from "@/ui/controls";
 import { Alert, Card, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
 import { pricedCurrencies } from "../sell/cart";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { CustomerEditor, useCustomerBase } from "./CustomersPage";
 
 /** One customer: what they owe, which sales are still open, and every movement on their account. */
@@ -26,6 +27,15 @@ export function CustomerPage() {
   const base = useCustomerBase();
   const detail = useQuery({ queryKey: ["customers", "detail", id], queryFn: () => api.get<CustomerDetailDto>(`/customers/${id}`) });
   const statement = useQuery({ queryKey: ["customers", "statement", id], queryFn: () => api.get<StatementLineDto[]>(`/customers/${id}/statement`) });
+  const stListFilters = useMemo<Filter<NonNullable<typeof statement.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.note} ${r.actorName} ${r.number ?? ""}` },
+      { key: "kind", label: t.finance.movement, kind: "select", get: (r) => r.kind },
+      { key: "at", label: t.stockPages.date, kind: "date", params: ["atFrom", "atTo"], get: (r) => r.at },
+    ],
+    [t],
+  );
+  const { list: stList } = useClientList<NonNullable<typeof statement.data>[number]>({ rows: statement.data, filters: stListFilters, loading: statement.isPending });
   const [sheet, setSheet] = useState<"edit" | "collect" | "opening" | "writeOff" | null>(null);
   const c = detail.data;
   if (detail.isPending || !c) return <Spinner />;
@@ -85,13 +95,15 @@ export function CustomerPage() {
 
         <Card>
           <h2 className="border-b border-line px-5 py-3 font-semibold text-ink">{t.customers.statement}</h2>
+          <div className="px-5 pt-4"><FilterBar list={stList} /></div>
           {statement.isPending ? <Spinner /> : !statement.data?.length ? (
             <p className="px-5 py-6 text-center text-sm text-ink-3">{t.customers.noMoves}</p>
           ) : (
             <div className="divide-y divide-line">
-              {statement.data.map((l) => <StatementRow key={l.id} line={l} kind={l.kind} />)}
+              {stList.rows.map((l) => <StatementRow key={l.id} line={l} kind={l.kind} />)}
             </div>
           )}
+          <div className="px-5 pb-4"><Pager list={stList} /></div>
         </Card>
       </div>
       {sheet === "edit" && <CustomerEditor draft={{ ...c, limitText: c.creditLimit ? money.toInput(c.creditLimit) : "" }} onClose={() => setSheet(null)} />}

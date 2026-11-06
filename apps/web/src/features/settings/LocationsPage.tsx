@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Car, MapPin, Plus, Store, Warehouse } from "lucide-react";
 import type { EmployeeDto, LocationDto, LocationInput } from "@pos/shared";
@@ -9,6 +9,7 @@ import { useSession } from "@/app/session";
 import { Button, Field, Input, Select, Switch } from "@/ui/controls";
 import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { locationsQuery } from "../inventory/shared";
 
 const KIND_ICON = { BACKROOM: Warehouse, FLOOR: Store, VAN: Car, OTHER: MapPin } as const;
@@ -19,6 +20,15 @@ export function LocationsPage() {
   const { t, pick } = useI18n();
   const { me, can } = useSession();
   const locations = useQuery(locationsQuery(me.branchId));
+  const listFilters = useMemo<Filter<NonNullable<typeof locations.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.nameAr} ${r.nameEn}` },
+      { key: "kind", label: t.finance.kind, kind: "select", get: (r) => r.kind },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<NonNullable<typeof locations.data>[number]>({ rows: locations.data, filters: listFilters, loading: locations.isPending });
   const [draft, setDraft] = useState<Draft | null>(null);
   const canEdit = can("branches.manage");
   const exportRows = () => [
@@ -39,13 +49,14 @@ export function LocationsPage() {
           )
         }
       />
+      <FilterBar list={list} />
       {locations.isPending ? (
         <Spinner />
       ) : !locations.data?.length ? (
         <EmptyState icon={<MapPin className="size-6" />} title={t.morePages.addLocation} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          {locations.data.map((l) => {
+          {list.rows.map((l) => {
             const Icon = KIND_ICON[l.kind];
             return (
               <button key={l.id} className="text-start disabled:cursor-default" disabled={!canEdit} onClick={() => setDraft({ ...l })}>
@@ -67,6 +78,7 @@ export function LocationsPage() {
           })}
         </div>
       )}
+      <Pager list={list} />
       {draft && me.branchId && <LocationEditor branchId={me.branchId} draft={draft} onClose={() => setDraft(null)} />}
     </>
   );

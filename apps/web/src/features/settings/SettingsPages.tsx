@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
 import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, SalesRules } from "@pos/shared";
@@ -10,6 +10,7 @@ import { Button, Field, Input, Select, Switch } from "@/ui/controls";
 import { Alert, Badge, Card, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
 import { useCurrencies } from "../access/RolesPage";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { useBranches } from "../access/StaffPage";
 
 // ───────────── Business ─────────────
@@ -144,6 +145,14 @@ const blankBranch = (): BranchDraft => ({ code: "", nameAr: "", nameEn: "", addr
 export function BranchesPage() {
   const { t, pick } = useI18n();
   const branches = useBranches();
+  const listFilters = useMemo<Filter<NonNullable<typeof branches.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.code} ${r.nameAr} ${r.nameEn} ${r.phone}` },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<NonNullable<typeof branches.data>[number]>({ rows: branches.data, filters: listFilters, loading: branches.isPending });
   const [draft, setDraft] = useState<BranchDraft | null>(null);
   const exportRows = () => [
     [t.settings.code, t.settings.nameAr, t.settings.nameEn, t.settings.addressAr, t.settings.addressEn, t.settings.phone, t.exporting.active],
@@ -157,11 +166,12 @@ export function BranchesPage() {
         subtitle={t.settings.branchesSubtitle}
         actions={<Button icon={<Plus className="size-4" />} onClick={() => setDraft(blankBranch())}>{t.settings.addBranch}</Button>}
       />
+      <FilterBar list={list} />
       {branches.isPending ? (
         <Spinner />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          {branches.data?.map((b) => (
+          {list.rows.map((b) => (
             <button key={b.id} className="text-start" onClick={() => setDraft({ ...b })}>
               <Card className="flex items-start gap-4 p-5 transition hover:border-brand">
                 <div className="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand">
@@ -180,6 +190,7 @@ export function BranchesPage() {
           ))}
         </div>
       )}
+      <Pager list={list} />
       {draft && <BranchEditor draft={draft} onClose={() => setDraft(null)} />}
     </>
   );
@@ -240,6 +251,14 @@ export function CurrenciesPage() {
   const { t, pick, number } = useI18n();
   const currencies = useCurrencies();
   const [edit, setEdit] = useState<CurrencyDto | null>(null);
+  const listFilters = useMemo<Filter<NonNullable<typeof currencies.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.code} ${r.nameAr} ${r.nameEn}` },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<NonNullable<typeof currencies.data>[number]>({ rows: currencies.data, filters: listFilters, loading: currencies.isPending });
   const exportRows = () => [
     ["ISO", t.settings.nameAr, t.settings.nameEn, t.settings.symbol, t.settings.roundingStep, t.settings.base, t.exporting.active],
     ...(currencies.data ?? []).map((c) => [c.code, c.nameAr, c.nameEn, c.symbol, c.roundingStep, c.isBase ? t.exporting.yes : "", c.active ? t.exporting.yes : t.exporting.no]),
@@ -248,12 +267,13 @@ export function CurrenciesPage() {
   return (
     <>
       <PageHeader exportRows={exportRows} title={t.settings.currenciesTitle} subtitle={t.settings.currenciesSubtitle} />
+      <FilterBar list={list} />
       {currencies.isPending ? (
         <Spinner />
       ) : (
         <Card className="overflow-hidden">
           <ul className="divide-y divide-line">
-            {currencies.data?.map((c) => (
+            {list.rows.map((c) => (
               <li key={c.code}>
                 <button onClick={() => setEdit(c)} className="flex w-full items-center gap-4 px-5 py-4 text-start hover:bg-surface-2">
                   <span className="grid size-11 place-items-center rounded-xl bg-brand-soft text-lg font-bold text-brand">{c.symbol}</span>
@@ -273,6 +293,7 @@ export function CurrenciesPage() {
           </ul>
         </Card>
       )}
+      <Pager list={list} />
       {edit && <CurrencyEditor currency={edit} onClose={() => setEdit(null)} />}
     </>
   );

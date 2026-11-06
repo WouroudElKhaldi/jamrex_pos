@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Plus, ShieldCheck, Users } from "lucide-react";
 import type { CurrencyDto, RoleDto, RoleInput } from "@pos/shared";
@@ -9,6 +9,7 @@ import { useSession } from "@/app/session";
 import { Button, Field, Input, Switch } from "@/ui/controls";
 import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { PermissionMatrix } from "./PermissionMatrix";
 
 type Draft = RoleInput & { id?: string };
@@ -23,6 +24,14 @@ export function RolesPage() {
   const { t, f, pick } = useI18n();
   const { can } = useSession();
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.get<RoleDto[]>("/roles") });
+  const listFilters = useMemo<Filter<NonNullable<typeof roles.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.nameAr} ${r.nameEn}` },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<NonNullable<typeof roles.data>[number]>({ rows: roles.data, filters: listFilters, loading: roles.isPending });
   const [draft, setDraft] = useState<Draft | null>(null);
   const canEdit = can("roles.manage");
 
@@ -52,6 +61,7 @@ export function RolesPage() {
         subtitle={t.roles.subtitle}
         actions={canEdit && <Button icon={<Plus className="size-4" />} onClick={() => setDraft(blank())}>{t.roles.add}</Button>}
       />
+      <FilterBar list={list} />
       {roles.isPending ? (
         <Spinner />
       ) : roles.isError ? (
@@ -60,7 +70,7 @@ export function RolesPage() {
         <EmptyState icon={<ShieldCheck className="size-6" />} title={t.app.none} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {roles.data.map((r) => (
+          {list.rows.map((r) => (
             <button key={r.id} onClick={() => open(r)} className="text-start">
               <Card className="h-full p-5 transition hover:-translate-y-0.5 hover:border-brand hover:shadow-[var(--shadow-pop)]">
                 <div className="mb-2 flex items-start justify-between gap-2">
@@ -86,6 +96,7 @@ export function RolesPage() {
           ))}
         </div>
       )}
+      <Pager list={list} />
       {draft && <RoleEditor draft={draft} readOnly={!canEdit} onClose={() => setDraft(null)} onDuplicate={(d) => setDraft(d)} />}
     </>
   );

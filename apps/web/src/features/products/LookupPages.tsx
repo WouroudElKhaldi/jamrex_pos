@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ListChecks, Plus, Tags, Trash2, Weight } from "lucide-react";
 import type { AttributeDto, AttributeInput, LookupDto, LookupInput } from "@pos/shared";
@@ -7,6 +7,7 @@ import { useErrorText } from "@/lib/errors";
 import { useI18n } from "@/i18n/i18n";
 import { Button, Checkbox, Field, Input, Switch } from "@/ui/controls";
 import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { useToast } from "@/ui/toast";
 
 export const brandsQuery = { queryKey: ["brands"], queryFn: () => api.get<LookupDto[]>("/brands") } as const;
@@ -46,6 +47,14 @@ function LookupRow({ path, row, onDone }: { path: "brands" | "units"; row: Looku
 function LookupPage({ path, title, subtitle, addLabel, icon }: { path: "brands" | "units"; title: string; subtitle: string; addLabel: string; icon: React.ReactNode }) {
   const { t } = useI18n();
   const rows = useQuery({ queryKey: [path], queryFn: () => api.get<LookupDto[]>(`/${path}`) });
+  const listFilters = useMemo<Filter<NonNullable<typeof rows.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.nameAr} ${r.nameEn}` },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<NonNullable<typeof rows.data>[number]>({ rows: rows.data, filters: listFilters, loading: rows.isPending });
   const [adding, setAdding] = useState(false);
   const exportRows = () => [
     [t.settings.nameAr, t.settings.nameEn, t.menu.products, t.exporting.active],
@@ -54,6 +63,7 @@ function LookupPage({ path, title, subtitle, addLabel, icon }: { path: "brands" 
   return (
     <>
       <PageHeader exportRows={exportRows} title={title} subtitle={subtitle} actions={<Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} disabled={adding}>{addLabel}</Button>} />
+      <FilterBar list={list} />
       {rows.isPending ? (
         <Spinner />
       ) : !rows.data?.length && !adding ? (
@@ -61,9 +71,10 @@ function LookupPage({ path, title, subtitle, addLabel, icon }: { path: "brands" 
       ) : (
         <Card className="flex flex-col gap-2 p-5">
           {adding && <LookupRow path={path} row={null} onDone={() => setAdding(false)} />}
-          {rows.data?.map((r) => <LookupRow key={r.id} path={path} row={r} />)}
+          {list.rows.map((r) => <LookupRow key={r.id} path={path} row={r} />)}
         </Card>
       )}
+      <Pager list={list} />
     </>
   );
 }
@@ -81,6 +92,14 @@ export function UnitsPage() {
 export function AttributesPage() {
   const { t, pick } = useI18n();
   const rows = useQuery(attributesQuery);
+  const listFilters = useMemo<Filter<NonNullable<typeof rows.data>[number]>[]>(
+    () => [
+      { key: "q", label: t.app.search, kind: "text", get: (r) => `${r.nameAr} ${r.nameEn} ${r.values.map((v) => `${v.nameAr} ${v.nameEn}`).join(" ")}` },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (r) => (r.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<NonNullable<typeof rows.data>[number]>({ rows: rows.data, filters: listFilters, loading: rows.isPending });
   const [open, setOpen] = useState<AttributeDto | "new" | null>(null);
   const exportRows = () => [
     [t.settings.nameAr, t.settings.nameEn, t.catalogue.values, t.exporting.active],
@@ -89,13 +108,14 @@ export function AttributesPage() {
   return (
     <>
       <PageHeader exportRows={exportRows} title={t.menu.attributes} subtitle={t.catalogue.attributesSubtitle} actions={<Button icon={<Plus className="size-4" />} onClick={() => setOpen("new")}>{t.catalogue.addAttribute}</Button>} />
+      <FilterBar list={list} />
       {rows.isPending ? (
         <Spinner />
       ) : !rows.data?.length ? (
         <EmptyState icon={<ListChecks className="size-6" />} title={t.catalogue.addAttribute} />
       ) : (
         <Card className="divide-y divide-line">
-          {rows.data.map((a) => (
+          {list.rows.map((a) => (
             <button key={a.id} onClick={() => setOpen(a)} className="flex w-full flex-col gap-1.5 px-5 py-3.5 text-start transition hover:bg-surface-2">
               <span className="flex items-center gap-2 font-semibold text-ink">
                 {pick(a)}
@@ -108,6 +128,7 @@ export function AttributesPage() {
           ))}
         </Card>
       )}
+      <Pager list={list} />
       {open && <AttributeSheet attribute={open === "new" ? null : open} onClose={() => setOpen(null)} />}
     </>
   );
