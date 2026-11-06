@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookOpenText, Plus, Wallet } from "lucide-react";
@@ -13,6 +13,7 @@ import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui
 import { useToast } from "@/ui/toast";
 import { useAmountForm } from "../cash/CashSheets";
 import { PLACE_ICON, usePlaces } from "./shared";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { useMajor } from "@/ui/export";
 
 type Draft = CashPlaceInput & { id?: string };
@@ -27,11 +28,20 @@ export function AccountsPage() {
   const [opening, setOpening] = useState<CashPlaceDto | null>(null);
   const canEdit = can("settings.manage");
   const currencies = money.currencies.filter((c) => c.active);
+  const filters = useMemo<Filter<CashPlaceDto>[]>(
+    () => [
+      { key: "q", label: t.finance.account, kind: "text", get: (p) => `${p.nameAr} ${p.nameEn}` },
+      { key: "kind", label: t.finance.kind, kind: "select", options: Object.entries(t.finance.kinds).map(([value, label]) => ({ value, label })), get: (p) => p.kind },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (p) => (p.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list, filtered } = useClientList<CashPlaceDto>({ rows: places.data, filters, loading: places.isPending, error: places.error, retry: () => void places.refetch() });
 
   const exMajor = useMajor();
   const exportRows = () => [
     [t.finance.account, t.finance.kind, ...currencies.map((c) => `${t.finance.balance} ${c.code}`), t.exporting.active],
-    ...(places.data ?? []).map((p) => [pick(p), t.finance.kinds[p.kind], ...currencies.map((c) => exMajor(p.balances?.[c.code] ?? 0, c.code)), p.active ? t.exporting.yes : t.exporting.no]),
+    ...filtered.map((p) => [pick(p), t.finance.kinds[p.kind], ...currencies.map((c) => exMajor(p.balances?.[c.code] ?? 0, c.code)), p.active ? t.exporting.yes : t.exporting.no]),
   ];
 
   return (
@@ -41,13 +51,14 @@ export function AccountsPage() {
         subtitle={t.finance.accountsSubtitle}
         actions={canEdit && <Button icon={<Plus className="size-4" />} onClick={() => setDraft({ kind: "BANK", nameAr: "", nameEn: "", active: true })}>{t.finance.addPlace}</Button>}
       />
+      <FilterBar list={list} />
       {places.isPending ? (
         <Spinner />
-      ) : !places.data?.length ? (
-        <EmptyState icon={<Wallet className="size-6" />} title={t.finance.addPlace} />
+      ) : !list.rows.length ? (
+        <EmptyState icon={<Wallet className="size-6" />} title={list.total === 0 && (places.data?.length ?? 0) > 0 ? t.table.noMatch : t.finance.addPlace} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {places.data.map((p) => {
+          {list.rows.map((p) => {
             const Icon = PLACE_ICON[p.kind];
             return (
               <Card key={p.id} className="flex flex-col gap-4 p-5">
@@ -92,6 +103,7 @@ export function AccountsPage() {
           })}
         </div>
       )}
+      <Pager list={list} />
       {draft && <PlaceEditor draft={draft} onClose={() => setDraft(null)} />}
       {opening && <OpeningSheet place={opening} onClose={() => setOpening(null)} />}
     </>

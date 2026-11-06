@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus } from "lucide-react";
 import type { ExpenseCategoryDto, IncomeCategoryDto } from "@pos/shared";
@@ -7,6 +7,7 @@ import { useErrorText } from "@/lib/errors";
 import { useI18n } from "@/i18n/i18n";
 import { Button, Checkbox, Input, Select } from "@/ui/controls";
 import { Alert, Card, PageHeader, Spinner } from "@/ui/layout";
+import { FilterBar, Pager, useClientList, type Filter } from "@/ui/table";
 import { expenseCategoriesQuery } from "../payments/PaymentSheet";
 
 export const incomeCategoriesQuery = { queryKey: ["income-categories"], queryFn: () => api.get<IncomeCategoryDto[]>("/cash/income-categories"), staleTime: 300_000 } as const;
@@ -45,6 +46,15 @@ export function FinanceCategoriesPage() {
 function List({ title, path, queryKey, rows, loading, withKind }: { title: string; path: string; queryKey: string; rows: (ExpenseCategoryDto | IncomeCategoryDto)[] | undefined; loading: boolean; withKind?: boolean }) {
   const { t } = useI18n();
   const [adding, setAdding] = useState(false);
+  type Cat = ExpenseCategoryDto | IncomeCategoryDto;
+  const filters = useMemo<Filter<Cat>[]>(
+    () => [
+      { key: "q", label: t.settings.nameAr, kind: "text", get: (c) => `${c.nameAr} ${c.nameEn}` },
+      { key: "active", label: t.exporting.active, kind: "select", options: [{ value: "yes", label: t.exporting.yes }, { value: "no", label: t.exporting.no }], get: (c) => (c.active ? "yes" : "no") },
+    ],
+    [t],
+  );
+  const { list } = useClientList<Cat>({ rows, filters, loading });
   return (
     <Card className="flex flex-col gap-2 p-5">
       <div className="mb-2 flex items-center justify-between">
@@ -53,12 +63,14 @@ function List({ title, path, queryKey, rows, loading, withKind }: { title: strin
           {t.finance.addCategory}
         </Button>
       </div>
+      <FilterBar list={list} />
       {loading ? (
         <Spinner />
       ) : (
         <>
           {adding && <Row path={path} queryKey={queryKey} row={null} withKind={withKind} onDone={() => setAdding(false)} />}
-          {rows?.map((r) => <Row key={r.id} path={path} queryKey={queryKey} row={r} withKind={withKind} />)}
+          {list.rows.map((r) => <Row key={r.id} path={path} queryKey={queryKey} row={r} withKind={withKind} />)}
+          <Pager list={list} />
         </>
       )}
     </Card>

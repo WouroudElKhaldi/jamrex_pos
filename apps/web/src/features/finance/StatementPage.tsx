@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpenText, Printer } from "lucide-react";
@@ -10,6 +10,7 @@ import { useI18n } from "@/i18n/i18n";
 import { Button, Field, Select } from "@/ui/controls";
 import { Alert, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 import { usePeriod, usePlaces } from "./shared";
+import { DataTable, FilterBar, useClientList, type Filter } from "@/ui/table";
 import { useMajor, stamp } from "@/ui/export";
 
 /** One account, one currency, a period: opening, every movement with its running balance, closing. */
@@ -31,6 +32,19 @@ export function StatementPage() {
     enabled: !!placeId && !!cur,
   });
   const fmt = (n: number) => money.format(n, cur);
+  type Row = CashStatementDto["rows"][number];
+  const kindName = (k: string) => t.finance.moveKinds[k as keyof typeof t.finance.moveKinds] ?? k;
+  const filters = useMemo<Filter<Row>[]>(
+    () => [
+      { key: "q", label: t.exporting.note, kind: "text", get: (r) => `${r.note} ${r.actorName}` },
+      { key: "kind", label: t.finance.movement, kind: "select", options: Object.entries(t.finance.moveKinds).map(([value, label]) => ({ value, label })), get: (r) => r.kind },
+      { key: "dir", label: `${t.finance.in} / ${t.finance.out}`, kind: "select", options: [{ value: "in", label: t.finance.in }, { value: "out", label: t.finance.out }], get: (r) => (r.amount > 0 ? "in" : "out") },
+      { key: "by", label: t.stockPages.by, kind: "select", get: (r) => r.actorName },
+      { key: "at", label: t.stockPages.date, kind: "date", params: ["atFrom", "atTo"], get: (r) => r.at },
+    ],
+    [t],
+  );
+  const { list, filtered } = useClientList<Row>({ rows: st.data?.rows, filters, loading: st.isPending && !!placeId, error: null });
 
   const exMajor = useMajor();
   const exportRows = () => {
@@ -92,39 +106,58 @@ export function StatementPage() {
               <Tile label={t.finance.closingBal} value={fmt(st.data.closing)} strong />
             </div>
             {st.data.truncated && <div className="mb-3"><Alert tone="warn">{t.finance.truncated}</Alert></div>}
-            {st.data.rows.length === 0 ? (
-              <EmptyState icon={<BookOpenText className="size-6" />} title={t.finance.noMoves} />
-            ) : (
-              <Card className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-surface-2 text-xs text-ink-3">
-                    <tr>
-                      <th className="px-4 py-3 text-start font-medium">{t.stockPages.date}</th>
-                      <th className="px-4 py-3 text-start font-medium">{t.finance.movement}</th>
-                      <th className="px-4 py-3 text-start font-medium">{t.stockPages.by}</th>
-                      <th className="px-4 py-3 text-end font-medium">{t.finance.in}</th>
-                      <th className="px-4 py-3 text-end font-medium">{t.finance.out}</th>
-                      <th className="px-4 py-3 text-end font-medium">{t.finance.balance}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {st.data.rows.map((r) => (
-                      <tr key={r.id}>
-                        <td className="px-4 py-2.5 whitespace-nowrap text-ink-2">{dateTime(r.at)}</td>
-                        <td className="px-4 py-2.5">
-                          <p className="text-ink">{t.finance.moveKinds[r.kind as keyof typeof t.finance.moveKinds] ?? r.kind}</p>
-                          {r.note && <p className="text-xs text-ink-3">{r.note}</p>}
-                        </td>
-                        <td className="px-4 py-2.5 text-ink-2">{r.actorName}</td>
-                        <td className="px-4 py-2.5 text-end tabular-nums text-ok">{r.amount > 0 ? fmt(r.amount) : ""}</td>
-                        <td className="px-4 py-2.5 text-end tabular-nums text-danger">{r.amount < 0 ? fmt(r.amount) : ""}</td>
-                        <td className={cn("px-4 py-2.5 text-end font-semibold tabular-nums", r.balance < 0 ? "text-danger" : "text-ink")}>{fmt(r.balance)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </Card>
-            )}
+            <div className="print:hidden">
+              <FilterBar list={list} />
+              <DataTable
+                list={list}
+                rowKey={(r) => String(r.id)}
+                emptyIcon={<BookOpenText className="size-6" />}
+                empty={t.finance.noMoves}
+                columns={[
+                  {
+                    key: "kind",
+                    header: t.finance.movement,
+                    primary: true,
+                    cell: (r) => (
+                      <>
+                        <p className="text-ink">{kindName(r.kind)}</p>
+                        {r.note && <p className="text-xs font-normal text-ink-3">{r.note}</p>}
+                      </>
+                    ),
+                  },
+                  { key: "at", header: t.stockPages.date, cell: (r) => <span className="whitespace-nowrap">{dateTime(r.at)}</span> },
+                  { key: "by", header: t.stockPages.by, cell: (r) => r.actorName },
+                  { key: "in", header: t.finance.in, align: "end", cell: (r) => <span className="tabular-nums text-ok">{r.amount > 0 ? fmt(r.amount) : ""}</span> },
+                  { key: "out", header: t.finance.out, align: "end", cell: (r) => <span className="tabular-nums text-danger">{r.amount < 0 ? fmt(r.amount) : ""}</span> },
+                  { key: "bal", header: t.finance.balance, align: "end", cell: (r) => <span className={cn("font-semibold tabular-nums", r.balance < 0 ? "text-danger" : "text-ink")}>{fmt(r.balance)}</span> },
+                ]}
+              />
+            </div>
+            {/* printed: every row the filters match, not just this page */}
+            <table className="hidden w-full text-sm print:table">
+              <thead className="text-xs">
+                <tr>
+                  <th className="py-1 text-start">{t.stockPages.date}</th>
+                  <th className="py-1 text-start">{t.finance.movement}</th>
+                  <th className="py-1 text-start">{t.stockPages.by}</th>
+                  <th className="py-1 text-end">{t.finance.in}</th>
+                  <th className="py-1 text-end">{t.finance.out}</th>
+                  <th className="py-1 text-end">{t.finance.balance}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((r) => (
+                  <tr key={r.id}>
+                    <td className="py-1">{dateTime(r.at)}</td>
+                    <td className="py-1">{kindName(r.kind)}{r.note && ` · ${r.note}`}</td>
+                    <td className="py-1">{r.actorName}</td>
+                    <td className="py-1 text-end tabular-nums">{r.amount > 0 ? fmt(r.amount) : ""}</td>
+                    <td className="py-1 text-end tabular-nums">{r.amount < 0 ? fmt(r.amount) : ""}</td>
+                    <td className="py-1 text-end tabular-nums">{fmt(r.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </>
         )}
       </div>
