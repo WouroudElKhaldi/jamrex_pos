@@ -132,6 +132,8 @@ export interface PackDto {
   barcodes: string[];
   /** current retail price in base minor units; null = no price yet */
   price: number | null;
+  /** current wholesale price (selling to shops); null = sells at the retail price on wholesale */
+  wholesalePrice: number | null;
 }
 
 export interface ItemDto {
@@ -384,6 +386,8 @@ export interface SaleDto {
   shiftId: string;
   employeeName: string;
   customerName: string;
+  /** which prices the sale used: the shop's (retail) or a distributor's (wholesale) */
+  priceList: PriceListKey;
   lines: SaleLineDto[];
   subtotal: number;
   discount: number;
@@ -419,7 +423,10 @@ export interface HeldSaleDto {
   createdAt: string;
   cart: { packId: string; qty: number; discountBp: number }[];
   discountBp: number;
+  priceList: PriceListKey;
 }
+
+export type PriceListKey = "retail" | "wholesale";
 
 /** Everything the till needs to start: my open shift, the rates, whether the day's rate is confirmed. */
 export interface TillStateDto {

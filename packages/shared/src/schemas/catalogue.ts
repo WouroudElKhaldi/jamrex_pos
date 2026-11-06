@@ -30,6 +30,8 @@ export const packInput = z.object({
   barcodes: z.array(barcode).max(20).default([]),
   /** retail price of this pack in base minor units; null = not for sale on its own yet */
   price: amountMinor.nullable(),
+  /** wholesale price of this pack; null = sells at the retail price on wholesale */
+  wholesalePrice: amountMinor.nullable().default(null),
 });
 export type PackInput = z.infer<typeof packInput>;
 
@@ -98,5 +100,7 @@ export const cartonsInput = z.object({
   qtyBase: z.number().int().min(2).max(100_000),
   /** retail price of one carton in base minor units; null = leave prices as they are */
   price: amountMinor.nullable(),
+  /** wholesale price of one carton; null = leave as it is */
+  wholesalePrice: amountMinor.nullable().default(null),
 });
 export type CartonsInput = z.infer<typeof cartonsInput>;

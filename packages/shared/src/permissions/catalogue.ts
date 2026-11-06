@@ -56,7 +56,7 @@ export const PERMISSIONS = [
   p({ key: "sell.return", module: "sell", ar: "مرتجع", en: "Accept a return", limit: "amount", phase: 1 }),
   p({ key: "sell.return_no_receipt", module: "sell", ar: "مرتجع بدون وصل", en: "Return without a receipt", sensitive: true, phase: 1 }),
   p({ key: "sell.credit", module: "sell", ar: "بيع بالدين", en: "Sell on credit", limit: "amount", phase: 2 }),
-  p({ key: "sell.wholesale_price", module: "sell", ar: "البيع بسعر الجملة", en: "Sell at wholesale price", phase: 2 }),
+  p({ key: "sell.wholesale_price", module: "sell", ar: "البيع بسعر الجملة", en: "Sell at wholesale price", phase: 1 }),
   p({ key: "sell.hold", module: "sell", ar: "تعليق بيعة", en: "Hold a sale", phase: 1 }),
   p({ key: "sell.reprint", module: "sell", ar: "إعادة طباعة وصل", en: "Reprint a receipt", phase: 1 }),
 

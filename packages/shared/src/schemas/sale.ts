@@ -11,6 +11,8 @@ export const saleLineInput = z.object({
 });
 export type SaleLineInput = z.infer<typeof saleLineInput>;
 
+export const priceListKey = z.enum(["retail", "wholesale"]).default("retail");
+
 export const saleInput = z
   .object({
     /** random id from the till for this checkout; a retry with the same id returns the first sale */
@@ -19,6 +21,8 @@ export const saleInput = z
     discountBp: bp.default(0),
     /** optional, typed by the cashier; shown on the receipt */
     customerName: optionalText(60),
+    /** wholesale needs the sell.wholesale_price permission */
+    priceList: priceListKey,
     tendered: z.record(currencyCode, cashAmount),
     /** which change plan the cashier picked: a currency code or "mixed" */
     changeKind: z.string().max(10).optional(),
@@ -38,6 +42,7 @@ export const holdInput = z.object({
   label: optionalText(60),
   cart: z.array(saleLineInput).min(1).max(300),
   discountBp: bp.default(0),
+  priceList: priceListKey,
 });
 export type HoldInput = z.infer<typeof holdInput>;
 
