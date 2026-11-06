@@ -37,7 +37,7 @@ export function DiscountsPage() {
 
   const columns: Column<DiscountDto>[] = [
     { key: "name", header: t.discounts.name, primary: true, cell: (d) => <span className="font-semibold text-ink">{pick(d)}</span> },
-    { key: "off", header: t.discounts.off, align: "end", cell: (d) => <span className="font-semibold tabular-nums text-ok">−{pct(d.discountBp)}</span> },
+    { key: "off", header: t.discounts.off, align: "end", cell: (d) => <bdi dir="ltr" className="font-semibold tabular-nums text-ok">−{pct(d.discountBp)}</bdi> },
     {
       key: "on",
       header: t.discounts.on,
