@@ -224,7 +224,20 @@ says what *their version shows that ours should also show*.
 | Storage | AWS S3 | — | **Phase 4**: off-site backup target (S3-compatible) |
 | **Ban IP Address** | IP, reason | ❌ | **Opt**: we already rate-limit and lock accounts; an IP block list is cheap to add for cloud installs |
 
-## 18. UI Interface (template building blocks)
+## 18. Theme customizer (the gear on the right edge of every page)
+
+| Option | Us | Decision |
+|---|---|---|
+| Layouts: Default, **Mini**, Two Column, Horizontal, Detached, Without Header | one layout | **P1: Mini** (collapsible icon-only sidebar, good on a small counter laptop). Other layouts **Skip**: each one doubles the RTL/LTR testing for no shop benefit |
+| RTL switch | ✅ automatic | Direction follows the language (Arabic = RTL), so it can never be wrong |
+| Fluid / Boxed width | fluid | **Skip** |
+| Sidebar colour (solid / gradient) | store brand colour ✅ | **Skip** |
+| Theme mode Light / Dark / **System** | light / dark ✅ | **P1: add System** |
+| Theme colours | brand colour per store ✅ | Kept as a store setting (owner), not per user |
+
+**P1 addition:** a per-person *Appearance* panel: light / dark / system, compact sidebar, **larger text** (for a till read from a standing position).
+
+## 19. UI Interface (template building blocks)
 
 Alerts, accordion, avatar, badges, buttons, button group, breadcrumb, cards, carousel, collapse,
 dropdowns, grid, images, links, list group, modals, offcanvas, pagination, popovers, progress,
@@ -250,6 +263,7 @@ and reports, date-range picker) as each feature lands.
 8. Settings: company logo/address/tax no. for receipts, receipt header/footer, timezone & financial year, **document prefixes**, POS settings, printer, tax rate, owner notifications (Telegram)
 9. Dashboard rebuilt around today: sales, returns, cash per currency, expenses, margin, top sellers, alerts, open shifts
 10. Security: two-factor for managers, my account activity, 404/500 pages
+11. Appearance per person: light / dark / system, compact sidebar, larger text
 
 **Phase 2:** customers + price lists + credit (receivables), suppliers + purchases + purchase
 returns + payables, quotations, A4 invoices, coupons & promotions, payment methods + split
