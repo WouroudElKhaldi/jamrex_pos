@@ -23,6 +23,7 @@ import { RatesPage } from "./features/rates/RatesPage";
 import { InventoryPage } from "./features/inventory/InventoryPage";
 import { CashPage } from "./features/cash/CashPage";
 import { PaymentsPage } from "./features/payments/PaymentsPage";
+import { SellPage } from "./features/sell/SellPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -50,6 +51,8 @@ const router = createBrowserRouter([
       {
         element: <AuthGate />,
         children: [
+          // the till is full-screen: no sidebar
+          { path: "/sell", element: <RequirePermission anyOf={["sell"]}><SellPage /></RequirePermission> },
           {
             element: <AppShell />,
             children: [
