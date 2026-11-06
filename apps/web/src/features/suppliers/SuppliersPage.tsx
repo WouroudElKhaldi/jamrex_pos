@@ -17,7 +17,7 @@ import { useToast } from "@/ui/toast";
 
 type Draft = SupplierInput & { id?: string };
 
-const blankSupplier = (): Draft => ({ name: "", contact: "", phone: "", address: "", taxNumber: "", notes: "", active: true });
+const blankSupplier = (): Draft => ({ name: "", contact: "", phone: "", address: "", taxNumber: "", notes: "", email: "", paymentTermsDays: 0, active: true });
 
 export function SuppliersPage() {
   const { t } = useI18n();
@@ -95,7 +95,7 @@ export function SupplierEditor({ draft, onClose }: { draft: Draft; onClose(): vo
       onClose();
     },
   });
-  const text = (key: "name" | "contact" | "phone" | "address" | "taxNumber" | "notes", label: string, extra: { dir?: "ltr"; inputMode?: "tel"; autoFocus?: boolean } = {}) => (
+  const text = (key: "name" | "contact" | "phone" | "address" | "taxNumber" | "notes" | "email", label: string, extra: { dir?: "ltr"; inputMode?: "tel" | "email"; autoFocus?: boolean } = {}) => (
     <Field label={label} error={err.field(save.error, key)}>
       {(p) => <Input {...p} {...extra} value={d[key]} onChange={(e) => setD({ ...d, [key]: e.target.value })} />}
     </Field>
@@ -116,7 +116,11 @@ export function SupplierEditor({ draft, onClose }: { draft: Draft; onClose(): vo
         {text("name", t.suppliers.name, { autoFocus: true })}
         {text("contact", `${t.suppliers.contact} (${t.app.optional})`)}
         {text("phone", t.suppliers.phone, { dir: "ltr", inputMode: "tel" })}
+        {text("email", `${t.suppliers.email} (${t.app.optional})`, { dir: "ltr", inputMode: "email" })}
         {text("address", t.suppliers.address)}
+        <Field label={t.suppliers.terms} hint={t.suppliers.termsHint} error={err.field(save.error, "paymentTermsDays")}>
+          {(p) => <Input {...p} value={String(d.paymentTermsDays)} onChange={(e) => setD({ ...d, paymentTermsDays: Math.min(365, Number(e.target.value.replace(/\D/g, "")) || 0) })} inputMode="numeric" dir="ltr" />}
+        </Field>
         {text("taxNumber", `${t.suppliers.taxNumber} (${t.app.optional})`, { dir: "ltr" })}
         {text("notes", t.suppliers.notes)}
         <Switch checked={d.active} onChange={(active) => setD({ ...d, active })} label={t.app.active} />

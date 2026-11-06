@@ -311,7 +311,9 @@ export interface GoodsReceiptDto {
   actorName: string;
   at: string;
   /** qtyBase is the pack's size: units received = qtyPacks × qtyBase */
-  lines: { id: string; itemId: string; nameAr: string; nameEn: string; packId: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number; returnedPacks: number }[];
+  lines: { id: string; itemId: string; nameAr: string; nameEn: string; packId: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number; discountBp: number; returnedPacks: number }[];
+  /** purchases only: payments and credits settle the oldest purchases first */
+  pay: { owed: number; left: number; status: "PAID" | "PARTIAL" | "UNPAID"; dueAt: string; overdue: boolean } | null;
   /** what the delivery cost, base minor units */
   total: number;
   /** what was sent back to the supplier since, base minor units */
@@ -841,6 +843,8 @@ export interface SupplierDto {
   address: string;
   taxNumber: string;
   notes: string;
+  email: string;
+  paymentTermsDays: number;
   active: boolean;
   /** what we owe them now, base minor units; negative when they owe us (credit with them) */
   balance: number;
@@ -869,6 +873,11 @@ export interface PayableRowDto {
   phone: string;
   balance: number;
   lastPaymentAt: string | null;
+  paymentTermsDays: number;
+  /** what is past its due date, base minor units */
+  overdue: number;
+  /** the oldest purchase still not fully paid */
+  oldestUnpaidAt: string | null;
 }
 
 export type QuoteStatus = "OPEN" | "EXPIRED" | "ACCEPTED" | "CANCELLED";

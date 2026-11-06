@@ -35,7 +35,7 @@ export class SuppliersService {
   }
 
   private toDto(s: Supplier, balance: number): SupplierDto {
-    return { id: s.id, name: s.name, contact: s.contact, phone: s.phone, address: s.address, taxNumber: s.taxNumber, notes: s.notes, active: s.active, balance };
+    return { id: s.id, name: s.name, contact: s.contact, phone: s.phone, address: s.address, taxNumber: s.taxNumber, notes: s.notes, email: s.email, paymentTermsDays: s.paymentTermsDays, active: s.active, balance };
   }
 
   private async balances(ids: string[]): Promise<Map<string, number>> {
@@ -156,8 +156,22 @@ export class SuppliersService {
     ]);
     const balance = new Map(sums.map((s) => [s.supplierId, s._sum.amount ?? 0]));
     const paid = new Map(lastPaid.map((p) => [p.supplierId, p._max.at?.toISOString() ?? null]));
-    return suppliers
-      .map((s) => ({ supplierId: s.id, name: s.name, phone: s.phone, balance: balance.get(s.id) ?? 0, lastPaymentAt: paid.get(s.id) ?? null }))
-      .sort((a, b) => b.balance - a.balance);
+    const now = Date.now();
+    const rows: PayableRowDto[] = [];
+    for (const s of suppliers) {
+      const open = (await this.ledger.open(this.db, s.id)).filter((d) => d.left > 0);
+      const due = (d: { at: Date }) => d.at.getTime() + s.paymentTermsDays * 86_400_000;
+      rows.push({
+        supplierId: s.id,
+        name: s.name,
+        phone: s.phone,
+        balance: balance.get(s.id) ?? 0,
+        lastPaymentAt: paid.get(s.id) ?? null,
+        paymentTermsDays: s.paymentTermsDays,
+        overdue: open.filter((d) => due(d) < now).reduce((n, d) => n + d.left, 0),
+        oldestUnpaidAt: open[0]?.at.toISOString() ?? null,
+      });
+    }
+    return rows.sort((a, b) => b.overdue - a.overdue || b.balance - a.balance);
   }
 }

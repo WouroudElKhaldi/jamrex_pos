@@ -251,7 +251,8 @@ export class StockService {
         if (line.form === "SEALED" && pack.qtyBase === 1) throw new AppError("validation_failed", { lines: ["single_cannot_be_sealed"] });
         const qtyBase = line.qtyPacks * pack.qtyBase;
         // per-unit cost from the pack price, rounded to the nearest milli-cent
-        const unitCostMilli = Math.round(line.packCostMilli / pack.qtyBase);
+        const netPackMilli = Math.round((line.packCostMilli * (10_000 - line.discountBp)) / 10_000);
+        const unitCostMilli = Math.round(netPackMilli / pack.qtyBase);
 
         const itemId = pack.itemId;
         if (!runningCost.has(itemId)) {
@@ -263,7 +264,7 @@ export class StockService {
         runningQty.set(itemId, runningQty.get(itemId)! + qtyBase);
 
         await tx.goodsReceiptLine.create({
-          data: { receiptId: receipt.id, itemId, packId: pack.id, qtyPacks: line.qtyPacks, qtyBase: pack.qtyBase, locationId: line.locationId, form: line.form, unitCostMilli },
+          data: { receiptId: receipt.id, itemId, packId: pack.id, qtyPacks: line.qtyPacks, qtyBase: pack.qtyBase, locationId: line.locationId, form: line.form, unitCostMilli, discountBp: line.discountBp },
         });
         await this.ledger.post(tx, [
           { branchId, locationId: line.locationId, itemId, form: line.form, qtyBase, kind: "RECEIVE", unitCostMilli, refType: "receipt", refId: receipt.id },
@@ -279,7 +280,7 @@ export class StockService {
 
       // a purchase: what the delivery cost is now owed to the supplier (as paid per pack, to the cent)
       if (supplier) {
-        const owed = Math.round(input.lines.reduce((s, l) => s + l.qtyPacks * l.packCostMilli, 0) / 1000);
+        const owed = Math.round(input.lines.reduce((s, l) => s + l.qtyPacks * Math.round((l.packCostMilli * (10_000 - l.discountBp)) / 10_000), 0) / 1000);
         if (owed > 0) await this.suppliers.post(tx, [{ branchId, supplierId: supplier.id, amount: owed, kind: "PURCHASE", refType: "receipt", refId: receipt.id, note: input.reference }]);
       }
 
@@ -296,7 +297,7 @@ export class StockService {
     return this.receipt(id);
   }
 
-  async receipt(id: string): Promise<GoodsReceiptDto> {
+  async receipt(id: string, pays?: Map<string, GoodsReceiptDto["pay"]>): Promise<GoodsReceiptDto> {
     const r = await this.db.goodsReceipt.findUnique({ where: { id }, include: { lines: true } });
     if (!r) throw new AppError("not_found");
     const back = await this.db.purchaseReturnLine.groupBy({ by: ["receiptLineId"], where: { receiptLineId: { in: r.lines.map((l) => l.id) } }, _sum: { qtyPacks: true } });
@@ -312,7 +313,8 @@ export class StockService {
       note: r.note,
       actorName: r.actorName,
       at: r.at.toISOString(),
-      lines: r.lines.map((l) => ({ id: l.id, returnedPacks: returnedPacks.get(l.id) ?? 0, itemId: l.itemId, nameAr: label(l.itemId, true), nameEn: label(l.itemId, false), packId: l.packId, qtyPacks: l.qtyPacks, qtyBase: l.qtyBase, locationId: l.locationId, form: l.form, unitCostMilli: l.unitCostMilli })),
+      lines: r.lines.map((l) => ({ id: l.id, returnedPacks: returnedPacks.get(l.id) ?? 0, itemId: l.itemId, nameAr: label(l.itemId, true), nameEn: label(l.itemId, false), packId: l.packId, qtyPacks: l.qtyPacks, qtyBase: l.qtyBase, locationId: l.locationId, form: l.form, unitCostMilli: l.unitCostMilli, discountBp: l.discountBp })),
+      pay: r.supplierId ? ((pays ?? (await this.payStatus([{ id: r.id, supplierId: r.supplierId }]))).get(r.id) ?? null) : null,
       total: Math.round(r.lines.reduce((s, l) => s + l.qtyPacks * l.qtyBase * l.unitCostMilli, 0) / 1000),
       returned: Math.round(r.lines.reduce((s, l) => s + (returnedPacks.get(l.id) ?? 0) * l.qtyBase * l.unitCostMilli, 0) / 1000),
     };
@@ -336,7 +338,23 @@ export class StockService {
       this.db.goodsReceipt.findMany({ where, orderBy: { number: "desc" }, skip: (q.page - 1) * q.limit, take: q.limit, select: { id: true } }),
       this.db.goodsReceipt.count({ where }),
     ]);
-    return { items: await Promise.all(rows.map((r) => this.receipt(r.id))), nextCursor: null, total };
+    const pays = await this.payStatus(await this.db.goodsReceipt.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, supplierId: true } }));
+    return { items: await Promise.all(rows.map((r) => this.receipt(r.id, pays))), nextCursor: null, total };
+  }
+
+  /** Paid, part paid or unpaid for each purchase, with its due date from the supplier's terms. */
+  private async payStatus(receipts: { id: string; supplierId: string | null }[]): Promise<Map<string, GoodsReceiptDto["pay"]>> {
+    const out = new Map<string, GoodsReceiptDto["pay"]>();
+    const supplierIds = [...new Set(receipts.flatMap((r) => (r.supplierId ? [r.supplierId] : [])))];
+    const terms = new Map((await this.db.supplier.findMany({ where: { id: { in: supplierIds } }, select: { id: true, paymentTermsDays: true } })).map((s) => [s.id, s.paymentTermsDays]));
+    for (const sid of supplierIds) {
+      for (const d of await this.suppliers.open(this.db, sid)) {
+        if (d.refType !== "receipt" || !d.refId) continue;
+        const dueAt = new Date(d.at.getTime() + (terms.get(sid) ?? 0) * 86_400_000);
+        out.set(d.refId, { owed: d.amount, left: d.left, status: d.left === 0 ? "PAID" : d.left < d.amount ? "PARTIAL" : "UNPAID", dueAt: dueAt.toISOString(), overdue: d.left > 0 && dueAt.getTime() < Date.now() });
+      }
+    }
+    return out;
   }
 
   // ───────────── adjustments, transfers, cartons ─────────────

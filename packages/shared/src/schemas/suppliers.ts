@@ -12,6 +12,9 @@ export const supplierInput = z.object({
   address: optionalText(200),
   taxNumber: optionalText(40),
   notes: optionalText(300),
+  email: optionalText(120),
+  /** days they give us to pay; 0 = on delivery */
+  paymentTermsDays: z.number().int().min(0).max(365).default(0),
   active: z.boolean().default(true),
 });
 export type SupplierInput = z.infer<typeof supplierInput>;

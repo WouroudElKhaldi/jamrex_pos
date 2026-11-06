@@ -13,11 +13,16 @@ import { useToast } from "@/ui/toast";
 import { ItemPicker, itemLabel } from "./shared";
 import { activeSuppliersQuery } from "../suppliers/PurchasesPage";
 
+/** a typed percent ("12.5") as basis points, 0 to 100% */
+const discBp = (s: string) => Math.min(10_000, Math.max(0, Math.round((Number(s) || 0) * 100)));
+
 interface Line {
   item: ItemDto;
   packId: string;
   qty: string;
   cost: string;
+  /** the supplier's discount on this line, in percent as typed */
+  disc: string;
   locationId: string;
 }
 
@@ -55,7 +60,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
     setLines((ls) => {
       const i = ls.findIndex((l) => l.packId === pack.id);
       if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: String((Number(l.qty) || 0) + 1) } : l));
-      return [...ls, { item, packId: pack.id, qty: "1", cost: suggestCost(item, pack.qtyBase), locationId: back?.id ?? "" }];
+      return [...ls, { item, packId: pack.id, qty: "1", cost: suggestCost(item, pack.qtyBase), disc: "", locationId: back?.id ?? "" }];
     });
   };
   // what the delivery costs: packs × pack cost, as typed (null while a cost is not a number)
@@ -63,7 +68,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
     if (sum === null) return null;
     const c = l.cost.trim() === "" ? 0 : money.parseMilli(l.cost);
     const q = Number(l.qty) || 0;
-    return c === null ? null : sum + Math.round((q * c) / 1000);
+    return c === null ? null : sum + Math.round((q * Math.round((c * (10_000 - discBp(l.disc))) / 10_000)) / 1000);
   }, 0);
   const set = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   const setPack = (i: number, packId: string) =>
@@ -96,7 +101,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
       const qtyPacks = Number(l.qty);
       const packCostMilli = l.cost.trim() === "" ? 0 : money.parseMilli(l.cost);
       if (!Number.isInteger(qtyPacks) || qtyPacks < 1 || packCostMilli === null) return setLocalError(t.errors.validation_failed);
-      out.push({ packId: pack.id, qtyPacks, packCostMilli, locationId: l.locationId, form: pack.qtyBase > 1 ? "SEALED" : "LOOSE" });
+      out.push({ packId: pack.id, qtyPacks, packCostMilli, discountBp: discBp(l.disc), locationId: l.locationId, form: pack.qtyBase > 1 ? "SEALED" : "LOOSE" });
     }
     setLocalError(null);
     save.mutate({ ...(supplierId ? { supplierId } : { source }), reference, note: "", lines: out });
@@ -148,7 +153,7 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
         <ItemPicker onPick={add} autoFocus />
 
         {lines.map((l, i) => (
-          <div key={i} className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-[1fr_8rem_6rem_8rem_9rem_auto] sm:items-end">
+          <div key={i} className="grid gap-3 rounded-2xl border border-line p-4 sm:grid-cols-[1fr_8rem_6rem_8rem_5rem_9rem_auto] sm:items-end">
             <p className="self-center font-medium text-ink">{itemLabel(l.item, locale)}</p>
             <Field label={t.inventory.pack}>
               {(p) => (
@@ -169,6 +174,9 @@ export function ReceiveSheet({ locations, onClose, purchase = false, supplierId:
             </Field>
             <Field label={`${t.inventory.packCost} (${money.base?.symbol ?? ""})`}>
               {(p) => <Input {...p} value={l.cost} disabled={!can("items.cost_view")} onChange={(e) => set(i, { cost: e.target.value })} inputMode="decimal" dir="ltr" />}
+            </Field>
+            <Field label={t.purchases.discount}>
+              {(p) => <Input {...p} value={l.disc} placeholder="0" onChange={(e) => set(i, { disc: e.target.value.replace(/[^0-9.]/g, "") })} inputMode="decimal" dir="ltr" />}
             </Field>
             <Field label={t.inventory.location}>
               {(p) => (

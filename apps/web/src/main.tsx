@@ -55,6 +55,7 @@ import { ReceivablesPage } from "./features/customers/ReceivablesPage";
 import { QuotePage, QuotesPage } from "./features/documents/QuotesPages";
 import { InvoicePage, InvoicesPage } from "./features/documents/InvoicesPages";
 import { PurchasesPage } from "./features/suppliers/PurchasesPage";
+import { PayablesPage } from "./features/suppliers/PayablesPage";
 import { PurchaseReturnsPage } from "./features/suppliers/PurchaseReturns";
 import { SuppliersPage } from "./features/suppliers/SuppliersPage";
 import { SupplierPage } from "./features/suppliers/SupplierPage";
@@ -130,6 +131,7 @@ const router = createBrowserRouter([{ errorElement: <CrashPage />, children: [
               { path: "/invoices", element: <RequirePermission anyOf={["sales.invoice"]}><InvoicesPage /></RequirePermission> },
               { path: "/invoices/:id", element: <RequirePermission anyOf={["sales.invoice"]}><InvoicePage /></RequirePermission> },
               { path: "/purchase-returns", element: <RequirePermission anyOf={["supplier.return", "stock.view", "suppliers.manage", "supplier.pay"]}><PurchaseReturnsPage /></RequirePermission> },
+              { path: "/payables", element: <RequirePermission anyOf={["suppliers.manage", "supplier.pay"]}><PayablesPage /></RequirePermission> },
               { path: "/purchases", element: <RequirePermission anyOf={["stock.view", "suppliers.manage", "supplier.pay"]}><PurchasesPage /></RequirePermission> },
               { path: "/suppliers", element: <RequirePermission anyOf={["suppliers.manage", "supplier.pay"]}><SuppliersPage /></RequirePermission> },
               { path: "/suppliers/:id", element: <RequirePermission anyOf={["suppliers.manage", "supplier.pay"]}><SupplierPage /></RequirePermission> },

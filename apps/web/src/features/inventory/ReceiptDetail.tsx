@@ -11,6 +11,7 @@ import { useSession } from "@/app/session";
 import { Badge, Sheet } from "@/ui/layout";
 import { locationsQuery } from "./shared";
 import { ReturnToSupplierSheet } from "../suppliers/PurchaseReturns";
+import { PayBadge } from "../suppliers/PurchasesPage";
 
 export function useLocations() {
   const { me } = useSession();
@@ -54,7 +55,7 @@ export function ReceiptSheet({ receipt: given, locations, onClose }: { receipt: 
           ) : (
             r.source && <span>{r.source}</span>
           )}
-          {r.supplierId && <Badge tone="brand">{t.purchases.onAccount}</Badge>}
+          {r.supplierId && <PayBadge pay={r.pay} />}
           {r.reference && <span dir="ltr">{r.reference}</span>}
           <span>{r.actorName}</span>
         </div>

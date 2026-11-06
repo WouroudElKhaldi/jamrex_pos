@@ -8,7 +8,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { fetchAllPages, stamp, useMajor } from "@/ui/export";
 import { Button } from "@/ui/controls";
-import { PageHeader } from "@/ui/layout";
+import { Badge, PageHeader } from "@/ui/layout";
 import { DataTable, FilterBar, useServerList, type Column, type Filter } from "@/ui/table";
 import { ReceiptSheet, useLocations } from "../inventory/ReceiptDetail";
 import { ReceiveSheet } from "../inventory/ReceiveSheet";
@@ -45,6 +45,7 @@ export function PurchasesPage() {
     { key: "reference", header: t.purchases.invoiceNo, cell: (r) => <span dir="ltr">{r.reference || "—"}</span> },
     { key: "lines", header: t.exporting.pack, cell: (r) => f(t.stockPages.lines, { n: number(r.lines.length) }) },
     { key: "by", header: t.stockPages.by, cell: (r) => r.actorName },
+    { key: "pay", header: t.purchases.payStatus, cell: (r) => <PayBadge pay={r.pay} /> },
     { key: "total", header: t.inventory.total, align: "end", cell: (r) => <span className="font-semibold whitespace-nowrap tabular-nums text-ink">{money.format(r.total)}</span> },
   ];
 
@@ -69,5 +70,19 @@ export function PurchasesPage() {
       {open && <ReceiptSheet receipt={open} locations={locations} onClose={() => setOpen(null)} />}
       {buying && <ReceiveSheet locations={locations} purchase onClose={() => setBuying(false)} />}
     </>
+  );
+}
+
+/** Paid, part paid (with what is left) or unpaid; red once past the supplier's terms. */
+export function PayBadge({ pay }: { pay: GoodsReceiptDto["pay"] }) {
+  const { t, day } = useI18n();
+  const money = useMoney();
+  if (!pay) return <span className="text-ink-3">—</span>;
+  if (pay.status === "PAID") return <Badge tone="ok">{t.purchases.paid}</Badge>;
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      <Badge tone={pay.overdue ? "danger" : "warn"}>{pay.status === "PARTIAL" ? `${t.purchases.partial} · ${money.format(pay.left)}` : t.purchases.unpaid}</Badge>
+      <span className={pay.overdue ? "text-xs text-danger" : "text-xs text-ink-3"}>{(pay.overdue ? t.purchases.overdueSince : t.purchases.dueOn).replace("{d}", day(pay.dueAt))}</span>
+    </span>
   );
 }

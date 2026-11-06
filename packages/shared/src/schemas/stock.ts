@@ -11,6 +11,8 @@ export const receiveLineInput = z.object({
   qtyPacks: qty,
   /** cost of ONE PACK as paid (e.g. a carton), in milli-minor units; the server derives the unit cost */
   packCostMilli: z.number().int().min(0).max(1_000_000_000_000),
+  /** the supplier's discount on this line, basis points (1000 = 10%) */
+  discountBp: z.number().int().min(0).max(10_000).default(0),
   locationId: id,
   form: stockForm,
 });
