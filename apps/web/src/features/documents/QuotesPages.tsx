@@ -98,7 +98,7 @@ export function QuotePage() {
       <A4Document
         title={t.quotes.doc}
         number={docNo("quote", q.number)}
-        stamp={q.status === "CANCELLED" ? t.quotes.status.CANCELLED : null}
+        stamp={q.status === "CANCELLED" || q.status === "EXPIRED" ? t.quotes.status[q.status] : null}
         meta={[
           { k: t.exporting.date, v: dateTime(q.at) },
           { k: t.quotes.validUntil, v: day(q.validUntil) },
@@ -111,7 +111,8 @@ export function QuotePage() {
         discount={q.discount}
         total={q.total}
         taxBp={q.taxBp}
-        note={[q.note, t.quotes.footer].filter(Boolean).join("\n")}
+        note={q.note}
+        footer={t.quotes.footer}
       />
       {cancelling && <CancelQuote quote={q} onClose={() => setCancelling(false)} />}
     </>

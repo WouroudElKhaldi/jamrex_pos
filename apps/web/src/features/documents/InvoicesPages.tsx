@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, FileCheck2, Printer } from "lucide-react";
-import type { InvoiceDetailDto, InvoiceDto, SaleDto } from "@pos/shared";
+import { fromBase, roundToStep, type InvoiceDetailDto, type InvoiceDto, type SaleDto } from "@pos/shared";
+import { pricedCurrencies } from "../sell/cart";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useDocuments } from "@/lib/documents";
@@ -63,10 +64,15 @@ export function InvoicePage() {
   const { id = "" } = useParams();
   const { t, dateTime } = useI18n();
   const { docNo } = useDocuments();
+  const money = useMoney();
   const invoice = useQuery({ queryKey: ["invoices", "detail", id], queryFn: () => api.get<InvoiceDetailDto>(`/invoices/${id}`) });
   const i = invoice.data;
   if (invoice.isPending || !i) return <Spinner />;
   const s = i.sale;
+  // the total in the other currencies, at the rates frozen on the sale
+  const others = pricedCurrencies(money.currencies, s.rates)
+    .filter((c) => c.code !== money.base?.code)
+    .map((c) => ({ code: c.code, amount: roundToStep(fromBase(s.total, c, money.base?.minorUnits ?? 2), c.roundingStep, "up") }));
   return (
     <>
       <Link to="/invoices" className="mb-3 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink print:hidden">
@@ -98,6 +104,7 @@ export function InvoicePage() {
         discount={s.discount}
         total={s.total}
         taxBp={s.taxBp}
+        others={others}
         note={i.note}
       />
     </>
