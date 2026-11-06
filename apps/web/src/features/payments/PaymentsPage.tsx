@@ -11,6 +11,7 @@ import { useSession } from "@/app/session";
 import { Button, Input } from "@/ui/controls";
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 import { PaymentSheet, expenseCategoriesQuery } from "./PaymentSheet";
+import { useMajor } from "@/ui/export";
 
 type PeriodKey = "today" | "week" | "month" | "lastMonth" | "custom";
 
@@ -63,9 +64,15 @@ export function PaymentsPage() {
   const catName = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, pick(c)])), [categories.data, pick]);
   const placeName = useMemo(() => new Map((places.data ?? []).map((p) => [p.id, pick(p)])), [places.data, pick]);
 
+  const exMajor = useMajor();
+  const exportRows = () => [
+    [t.exporting.number, t.payments.paidOn, t.cash.category, t.payments.payee, t.exporting.amount, t.exporting.currency, t.payments.from, t.exporting.by, t.exporting.status, t.exporting.note],
+    ...(expenses.data ?? []).map((e) => [e.number, e.paidAt.slice(0, 10), catName.get(e.categoryId) ?? "", e.payee, exMajor(e.amount, e.currency), e.currency, placeName.get(e.cashPlaceId) ?? "", e.actorName, t.cash.status[e.status], e.note]),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.payments.title}
         subtitle={t.payments.subtitle}
         actions={

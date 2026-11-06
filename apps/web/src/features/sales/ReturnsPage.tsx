@@ -8,6 +8,7 @@ import { useI18n } from "@/i18n/i18n";
 import { Input } from "@/ui/controls";
 import { Badge, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 import { SaleSheet } from "./SalesPage";
+import { useMajor } from "@/ui/export";
 
 const day = (offset = 0) => new Intl.DateTimeFormat("en-CA").format(new Date(Date.now() + offset * 86_400_000));
 
@@ -28,9 +29,17 @@ export function ReturnsPage() {
     [rows],
   );
 
+  const exMajor = useMajor();
+  const exportRows = () => [
+    [t.exporting.number, t.exporting.date, t.sell.receipt, t.stockPages.item, t.sell.qty, t.sales.condition, t.exporting.amount, t.sales.reason, t.stockPages.by],
+    ...rows.flatMap((r) =>
+      r.lines.map((l) => [r.number, dateTime(r.at), r.saleNumber, locale === "ar" ? l.nameAr : l.nameEn, l.qty, l.condition === "DAMAGED" ? t.sales.damaged : t.sales.sellable, exMajor(l.amount), r.reason, r.employeeName]),
+    ),
+  ];
+
   return (
     <>
-      <PageHeader title={t.morePages.returnsTitle} subtitle={t.morePages.returnsSubtitle} />
+      <PageHeader exportRows={exportRows} title={t.morePages.returnsTitle} subtitle={t.morePages.returnsSubtitle} />
       <div className="mb-4 flex justify-end">
         <div className="flex items-center gap-2">
           <Input type="date" value={range.from} max={range.to} onChange={(e) => setRange({ ...range, from: e.target.value })} className="h-9 w-40" dir="ltr" aria-label={t.stockPages.fromDate} />

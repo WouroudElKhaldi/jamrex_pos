@@ -884,7 +884,7 @@ export const ar = {
     appearance: "المظهر",
     phase: "المرحلة {n}",
   },
-  exporting: { export: "تصدير", excel: "ملف Excel (.xlsx)", csv: "ملف CSV", failed: "ما زبط التصدير، جرّب كمان مرّة", active: "شغّال", yes: "إيه", no: "لا", pack: "طريقة البيع", date: "التاريخ", time: "الوقت", number: "الرقم", by: "مين", note: "ملاحظة", amount: "المبلغ", currency: "العملة" },
+  exporting: { export: "تصدير", excel: "ملف Excel (.xlsx)", csv: "ملف CSV", failed: "ما زبط التصدير، جرّب كمان مرّة", active: "شغّال", yes: "إيه", no: "لا", pack: "طريقة البيع", date: "التاريخ", time: "الوقت", number: "الرقم", by: "مين", note: "ملاحظة", amount: "المبلغ", currency: "العملة", status: "الحالة" },
   time: { justNow: "هلّق", minutesAgo: "من {n} دقيقة", hoursAgo: "من {n} ساعة", daysAgo: "من {n} يوم" },
 } as const;
 
