@@ -30,6 +30,8 @@ import { AdjustmentsPage, CountsPage, ReceiptsPage, TransfersPage } from "./feat
 import { CategoriesPage, SubCategoriesPage } from "./features/products/CategoriesPage";
 import { AttributesPage, BrandsPage, UnitsPage } from "./features/products/LookupPages";
 import { LocationsPage } from "./features/settings/LocationsPage";
+import { AppearancePage, PrefixesPage, ReceiptSettingsPage, TaxesPage } from "./features/settings/DocumentSettingsPages";
+import { MarginPage } from "./features/reports/MarginPage";
 import { ReturnsPage } from "./features/sales/ReturnsPage";
 import { FinanceCategoriesPage } from "./features/finance/CategoriesPage";
 import { IncomePage } from "./features/finance/IncomePage";
@@ -118,6 +120,11 @@ const router = createBrowserRouter([
               { path: "/staff", element: <RequirePermission anyOf={["staff.view"]}><StaffPage /></RequirePermission> },
               { path: "/roles", element: <RequirePermission anyOf={["staff.view", "roles.manage"]}><RolesPage /></RequirePermission> },
               { path: "/settings/business", element: <RequirePermission anyOf={["settings.manage"]}><BusinessSettingsPage /></RequirePermission> },
+              { path: "/settings/receipt", element: <RequirePermission anyOf={["settings.manage"]}><ReceiptSettingsPage /></RequirePermission> },
+              { path: "/settings/taxes", element: <RequirePermission anyOf={["settings.manage"]}><TaxesPage /></RequirePermission> },
+              { path: "/settings/prefixes", element: <RequirePermission anyOf={["settings.manage"]}><PrefixesPage /></RequirePermission> },
+              { path: "/settings/appearance", element: <AppearancePage /> },
+              { path: "/reports/margin", element: <RequirePermission anyOf={["reports.margin"]}><MarginPage /></RequirePermission> },
               { path: "/settings/branches", element: <RequirePermission anyOf={["branches.manage"]}><BranchesPage /></RequirePermission> },
               { path: "/settings/currencies", element: <RequirePermission anyOf={["settings.manage"]}><CurrenciesPage /></RequirePermission> },
               { path: "/audit", element: <RequirePermission anyOf={["audit.view"]}><AuditPage /></RequirePermission> },

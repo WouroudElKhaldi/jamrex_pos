@@ -1,7 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
-import { fromBase, roundToStep, type SaleDto } from "@pos/shared";
+import { fromBase, includedTax, roundToStep, type SaleDto } from "@pos/shared";
+import { useDocuments } from "@/lib/documents";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
@@ -15,10 +16,10 @@ const PX_PER_MM = 96 / 25.4;
  * Prints on a page exactly as long as the receipt, the way a thermal roll works. `@page` can't say
  * "as long as the content", so the length is measured and set just for this print.
  */
-function printAtLength(paper: HTMLElement | null) {
+function printAtLength(paper: HTMLElement | null, widthMm: number) {
   if (!paper) return window.print();
   const style = document.createElement("style");
-  style.textContent = `@page { size: 80mm ${Math.ceil(paper.getBoundingClientRect().height / PX_PER_MM) + 2}mm; margin: 0; }`;
+  style.textContent = `@page { size: ${widthMm}mm ${Math.ceil(paper.getBoundingClientRect().height / PX_PER_MM) + 2}mm; margin: 0; }`;
   document.head.append(style);
   window.addEventListener("afterprint", () => style.remove(), { once: true });
   window.print();
@@ -31,7 +32,9 @@ function printAtLength(paper: HTMLElement | null) {
  */
 export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sale: SaleDto; onClose(): void; copy?: boolean; gift?: boolean }) {
   const { t, f } = useI18n();
+  const { receipt, docNo } = useDocuments();
   const paper = useRef<HTMLDivElement>(null);
+  const widthMm = Number(receipt.paper);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -45,10 +48,10 @@ export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sal
     <Sheet
       open
       onClose={onClose}
-      title={f(t.sell.receiptNo, { n: sale.number })}
+      title={f(t.sell.receiptNo, { n: docNo("sale", sale.number) })}
       footer={
         <>
-          <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => printAtLength(paper.current)}>
+          <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => printAtLength(paper.current, widthMm)}>
             {t.sell.print}
           </Button>
           <Button size="lg" onClick={onClose} autoFocus>
@@ -57,11 +60,11 @@ export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sal
         </>
       }
     >
-      <div className="mx-auto w-[80mm] max-w-full rounded-md bg-white px-[4mm] py-[5mm] shadow-[var(--shadow-card)] ring-1 ring-line">
+      <div className="mx-auto max-w-full rounded-md bg-white px-[4mm] py-[5mm] shadow-[var(--shadow-card)] ring-1 ring-line" style={{ width: `${widthMm}mm` }}>
         <ReceiptPaper sale={sale} copy={copy} gift={gift} />
       </div>
       {createPortal(
-        <div ref={paper} className="receipt-print">
+        <div ref={paper} className="receipt-print" style={{ width: `${widthMm}mm` }}>
           <ReceiptPaper sale={sale} copy={copy} gift={gift} />
         </div>,
         document.body,
@@ -75,6 +78,9 @@ function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift
   const { t, f, dateTime, locale, number } = useI18n();
   const { me } = useSession();
   const money = useMoney();
+  const { receipt, tax, docNo } = useDocuments();
+  const header = locale === "ar" ? receipt.headerAr : receipt.headerEn;
+  const footer = (locale === "ar" ? receipt.footerAr : receipt.footerEn) || t.sell.thanks;
   const branch = me.branches.find((b) => b.id === me.branchId);
   const ar = locale === "ar";
   const [mainName, otherName] = ar ? [me.business.nameAr, me.business.nameEn] : [me.business.nameEn, me.business.nameAr];
@@ -96,15 +102,17 @@ function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift
           </p>
         )}
         {branch?.phone && <p className="text-[12px] font-medium" dir="ltr">{branch.phone}</p>}
+        {header && <p className="mt-1 whitespace-pre-line text-[11.5px]">{header}</p>}
+        {tax.enabled && tax.taxNumber && <p className="text-[11px]">{ar ? tax.nameAr : tax.nameEn}: <bdi>{tax.taxNumber}</bdi></p>}
       </header>
 
       {(copy || gift) && <Stamp>{gift ? t.sales.giftReceipt : t.sales.copy}</Stamp>}
       {sale.voided && <Stamp>{t.sell.voided}</Stamp>}
 
       <section className="mt-3 flex flex-col gap-0.5 border-y-2 border-black py-2 text-[12px]">
-        <Line k={t.sell.receipt} v={<bdi className="text-[14px] font-bold">#{sale.number}</bdi>} />
+        <Line k={t.sell.receipt} v={<bdi className="text-[14px] font-bold">#{docNo("sale", sale.number)}</bdi>} />
         <Line k={t.exporting.date} v={dateTime(sale.at)} />
-        <Line k={t.sell.cashier} v={sale.employeeName} />
+        {receipt.showCashier && <Line k={t.sell.cashier} v={sale.employeeName} />}
         {sale.customerName && <Line k={t.sell.customer} v={<b>{sale.customerName}</b>} />}
         {sale.priceList === "wholesale" && <p className="font-bold">{t.sell.wholesaleReceipt}</p>}
       </section>
@@ -119,7 +127,7 @@ function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift
           return (
             <li key={i} className="border-b border-dotted border-black py-1.5 last:border-b-0">
               <p className="font-semibold"><bdi>{name}</bdi></p>
-              {other && other !== name && <p className="text-[11px]"><bdi>{other}</bdi></p>}
+              {receipt.showOtherLanguage && other && other !== name && <p className="text-[11px]"><bdi>{other}</bdi></p>}
               <div className="mt-0.5 flex items-baseline justify-between gap-3 tabular-nums">
                 <span className="text-[12px]" dir="ltr">
                   {gift ? `× ${l.qty}` : `${l.qty} × ${money.format(l.unitPrice)}`}
@@ -156,6 +164,11 @@ function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift
             {others.map((x) => (
               <p key={x.code} className="mt-1 text-end text-[14px] font-semibold tabular-nums">{money.format(x.amount, x.code)}</p>
             ))}
+            {sale.taxBp > 0 && (
+              <div className="mt-1 text-[11.5px]">
+                <Line k={f(t.docs.includesTax, { name: ar ? tax.nameAr : tax.nameEn, rate: sale.taxBp / 100 })} v={money.format(includedTax(sale.total, sale.taxBp))} />
+              </div>
+            )}
           </section>
 
           <section className="mt-2 flex flex-col gap-0.5 text-[12px]">
@@ -166,14 +179,14 @@ function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift
               <Line key={`c-${code}`} k={t.sell.gaveBack} v={money.format(n, code)} />
             ))}
             {sale.creditAmount > 0 && <Line k={<b>{t.customers.onAccount}</b>} v={<b>{money.format(sale.creditAmount)}</b>} />}
-            {Object.entries(sale.rates).map(([code, rate]) => (
+            {receipt.showRate && Object.entries(sale.rates).map(([code, rate]) => (
               <p key={code} className="mt-1 text-center text-[11px]">{f(t.sell.rate, { rate: money.format(rate, code) })}</p>
             ))}
           </section>
         </>
       )}
 
-      <p className="mt-3 text-center text-[13px] font-bold">{t.sell.thanks}</p>
+      <p className="mt-3 whitespace-pre-line text-center text-[13px] font-bold">{footer}</p>
     </div>
   );
 }

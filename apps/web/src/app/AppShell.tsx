@@ -6,7 +6,7 @@ import { preferFullSystem } from "@/lib/pwa";
 import { useI18n } from "@/i18n/i18n";
 import { cn } from "@/lib/cn";
 import { useSession } from "./session";
-import { useTheme } from "./theme";
+import { useAppearance, useTheme } from "./theme";
 
 const COLLAPSED_KEY = "pos.nav.collapsed";
 
@@ -159,16 +159,19 @@ function TopBar() {
 }
 
 export function AppShell() {
+  const { compactMenu } = useAppearance();
   return (
     <div className="flex min-h-dvh">
       {/* always on screen: the full menu from tablet width up, an icon rail on phones */}
-      <aside className="sticky top-0 h-dvh w-16 shrink-0 border-e border-line bg-surface md:w-64">
-        <div className="h-full md:hidden">
+      <aside className={cn("sticky top-0 h-dvh w-16 shrink-0 border-e border-line bg-surface", !compactMenu && "md:w-64")}>
+        <div className={cn("h-full", !compactMenu && "md:hidden")}>
           <Sidebar rail />
         </div>
-        <div className="hidden h-full md:block">
-          <Sidebar />
-        </div>
+        {!compactMenu && (
+          <div className="hidden h-full md:block">
+            <Sidebar />
+          </div>
+        )}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />

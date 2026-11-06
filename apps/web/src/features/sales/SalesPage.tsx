@@ -5,6 +5,7 @@ import { asBase, fromBase, returnShare, roundToStep, type SaleDto, type SaleRetu
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useErrorText } from "@/lib/errors";
+import { useDocuments } from "@/lib/documents";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
@@ -96,6 +97,7 @@ export function SalesPage() {
 
 export function SaleSheet({ saleId, onClose }: { saleId: string; onClose(): void }) {
   const { t, f, dateTime, locale } = useI18n();
+  const { docNo } = useDocuments();
   const { can } = useSession();
   const money = useMoney();
   const sale = useQuery({ queryKey: ["sale", saleId], queryFn: () => api.get<SaleDto>(`/sales/${saleId}`) });
@@ -108,7 +110,7 @@ export function SaleSheet({ saleId, onClose }: { saleId: string; onClose(): void
 
   const returnable = !s.voided && s.lines.some((l) => l.returnedQty < l.qty);
   return (
-    <Sheet open wide onClose={onClose} title={f(t.sell.receiptNo, { n: s.number })}>
+    <Sheet open wide onClose={onClose} title={f(t.sell.receiptNo, { n: docNo("sale", s.number) })}>
       <div className="flex flex-col gap-5">
         <p className="text-sm text-ink-2">
           {dateTime(s.at)} · {s.employeeName}

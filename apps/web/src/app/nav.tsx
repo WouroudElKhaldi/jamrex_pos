@@ -178,7 +178,7 @@ export function useNav(): NavSection[] {
         { to: "/reports/best-sellers", label: m.bestSellers, icon: <Gauge className={i} />, anyOf: ["reports.sales"] },
         { to: "/reports/stock-history", label: m.stockHistory, icon: <History className={i} />, anyOf: ["reports.stock"] },
         { to: "/reports/receivables", label: m.receivables, icon: <Wallet className={i} />, anyOf: ["customers.view"] },
-        { to: "/reports/margin", label: m.marginReport, icon: <ChartLine className={i} />, soon: 1 },
+        { to: "/reports/margin", label: m.marginReport, icon: <ChartLine className={i} />, anyOf: ["reports.margin"] },
       ],
     },
     {
@@ -196,10 +196,10 @@ export function useNav(): NavSection[] {
       items: [
         { to: "/settings/business", label: m.business, icon: <Store className={i} />, anyOf: ["settings.manage"] },
         { to: "/settings/currencies", label: m.currencies, icon: <Coins className={i} />, anyOf: ["settings.manage"] },
-        { to: "/settings/receipt", label: m.receiptSettings, icon: <Printer className={i} />, soon: 1 },
-        { to: "/settings/taxes", label: m.taxes, icon: <Percent className={i} />, soon: 1 },
-        { to: "/settings/prefixes", label: m.prefixes, icon: <Hash className={i} />, soon: 1 },
-        { to: "/settings/appearance", label: m.appearance, icon: <Palette className={i} />, soon: 1 },
+        { to: "/settings/receipt", label: m.receiptSettings, icon: <Printer className={i} />, anyOf: ["settings.manage"] },
+        { to: "/settings/taxes", label: m.taxes, icon: <Percent className={i} />, anyOf: ["settings.manage"] },
+        { to: "/settings/prefixes", label: m.prefixes, icon: <Hash className={i} />, anyOf: ["settings.manage"] },
+        { to: "/settings/appearance", label: m.appearance, icon: <Palette className={i} /> },
       ],
     },
   ];

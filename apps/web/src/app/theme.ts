@@ -1,30 +1,57 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+import { DEFAULT_APPEARANCE, appearanceInput, type Appearance } from "@pos/shared";
+import { api } from "@/lib/api";
 
 export type Theme = "light" | "dark";
-const KEY = "pos.theme";
+const KEY = "pos.appearance";
+const OLD_THEME_KEY = "pos.theme";
 
-function initial(): Theme {
-  const saved = localStorage.getItem(KEY);
-  if (saved === "light" || saved === "dark") return saved;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+function load(): Appearance {
+  try {
+    const parsed = appearanceInput.safeParse(JSON.parse(localStorage.getItem(KEY) ?? "null"));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // unreadable: start from the defaults
+  }
+  const old = localStorage.getItem(OLD_THEME_KEY);
+  return { ...DEFAULT_APPEARANCE, theme: old === "light" || old === "dark" ? old : "system" };
 }
 
-export function applyTheme(theme: Theme): void {
-  document.documentElement.classList.toggle("dark", theme === "dark");
+let current = load();
+const listeners = new Set<() => void>();
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+const shownTheme = (a: Appearance): Theme => (a.theme === "system" ? (prefersDark.matches ? "dark" : "light") : a.theme);
+
+/** Puts an appearance on screen and remembers it here, so the next load doesn't flash the old one. */
+export function applyAppearance(a: Appearance): void {
+  current = a;
+  localStorage.setItem(KEY, JSON.stringify(a));
+  document.documentElement.classList.toggle("dark", shownTheme(a) === "dark");
+  document.documentElement.style.fontSize = a.textSize === "large" ? "112.5%" : "";
+  listeners.forEach((l) => l());
+}
+
+/** The person's choice: follows them to any device they sign in on. */
+export function saveAppearance(a: Appearance): Promise<void> {
+  applyAppearance(a);
+  return api.put("/auth/appearance", a);
+}
+
+export function useAppearance(): Appearance {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => current,
+  );
 }
 
 export function useTheme(): [Theme, () => void] {
-  const [theme, setTheme] = useState<Theme>(initial);
-  useEffect(() => applyTheme(theme), [theme]);
-  return [
-    theme,
-    () =>
-      setTheme((t) => {
-        const next = t === "dark" ? "light" : "dark";
-        localStorage.setItem(KEY, next);
-        return next;
-      }),
-  ];
+  const a = useAppearance();
+  const theme = shownTheme(a);
+  return [theme, () => void saveAppearance({ ...a, theme: theme === "dark" ? "light" : "dark" }).catch(() => undefined)];
 }
 
-applyTheme(initial());
+prefersDark.addEventListener("change", () => applyAppearance(current));
+applyAppearance(current);

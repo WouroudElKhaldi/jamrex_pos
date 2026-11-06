@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MeDto, PermissionKey } from "@pos/shared";
 import { api, ApiFailure, setApiBranch } from "@/lib/api";
 import { dropDevicePush } from "@/lib/pwa";
+import { applyAppearance } from "./theme";
 
 const BRANCH_KEY = "pos.branch";
 
@@ -43,6 +44,9 @@ export function SessionProvider({ me, children }: { me: MeDto; children: ReactNo
     root.setProperty("--brand-ink", inkFor(me.business.brandColor));
     document.title = `${me.business.nameEn} · POS`;
   }, [me.business.brandColor, me.business.nameEn]);
+
+  // the person's own look, from whichever device they last set it on
+  useEffect(() => applyAppearance(me.appearance), [me.appearance]);
 
   // keep the request branch in step with what the server says is current
   useEffect(() => {
