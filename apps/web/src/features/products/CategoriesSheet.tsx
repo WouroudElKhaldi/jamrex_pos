@@ -5,7 +5,7 @@ import type { CategoryDto, CategoryInput } from "@pos/shared";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { useI18n } from "@/i18n/i18n";
-import { Button, Checkbox, Input } from "@/ui/controls";
+import { Button, Checkbox, Input, Select } from "@/ui/controls";
 import { Alert, Sheet } from "@/ui/layout";
 import { categoriesQuery } from "./ProductsPage";
 
@@ -17,7 +17,7 @@ export function CategoriesSheet({ onClose }: { onClose(): void }) {
   return (
     <Sheet open onClose={onClose} title={t.products.categories}>
       <div className="flex flex-col gap-2">
-        {categories.data?.map((c) => <CategoryRow key={c.id} category={c} />)}
+        {categories.data?.filter((c) => !c.parentId).map((c) => <CategoryRow key={c.id} category={c} />)}
         {adding ? (
           <CategoryRow category={null} onDone={() => setAdding(false)} />
         ) : (
@@ -30,8 +30,9 @@ export function CategoriesSheet({ onClose }: { onClose(): void }) {
   );
 }
 
-export function CategoryRow({ category, onDone }: { category: CategoryDto | null; onDone?(): void }) {
-  const { t } = useI18n();
+/** With `parents`, the row is a sub-category and picks which category it sits under. */
+export function CategoryRow({ category, onDone, parents }: { category: CategoryDto | null; onDone?(): void; parents?: CategoryDto[] }) {
+  const { t, pick } = useI18n();
   const err = useErrorText();
   const qc = useQueryClient();
   const [d, setD] = useState<CategoryInput>({
@@ -39,8 +40,9 @@ export function CategoryRow({ category, onDone }: { category: CategoryDto | null
     nameEn: category?.nameEn ?? "",
     sortOrder: category?.sortOrder ?? 0,
     active: category?.active ?? true,
+    parentId: category?.parentId ?? parents?.[0]?.id ?? null,
   });
-  const dirty = !category || d.nameAr !== category.nameAr || d.nameEn !== category.nameEn || d.active !== category.active;
+  const dirty = !category || d.nameAr !== category.nameAr || d.nameEn !== category.nameEn || d.active !== category.active || d.parentId !== category.parentId;
   const save = useMutation({
     mutationFn: () => (category ? api.put(`/categories/${category.id}`, d) : api.post("/categories", d)),
     onSuccess: async () => {
@@ -51,6 +53,11 @@ export function CategoryRow({ category, onDone }: { category: CategoryDto | null
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
+        {parents && (
+          <Select value={d.parentId ?? ""} onChange={(e) => setD({ ...d, parentId: e.target.value })} aria-label={t.catalogue.parent}>
+            {parents.map((c) => <option key={c.id} value={c.id}>{pick(c)}</option>)}
+          </Select>
+        )}
         <Input value={d.nameAr} onChange={(e) => setD({ ...d, nameAr: e.target.value })} dir="rtl" placeholder={t.settings.nameAr} autoFocus={!category} />
         <Input value={d.nameEn} onChange={(e) => setD({ ...d, nameEn: e.target.value })} dir="ltr" placeholder={t.settings.nameEn} />
         <Checkbox checked={d.active} onChange={(active) => setD({ ...d, active })} />

@@ -104,7 +104,7 @@ export function AppSellPage() {
       )}
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
         <button onClick={() => setCategoryId(null)} className={cn("shrink-0 rounded-lg border px-3.5 py-1.5 text-sm font-medium", !categoryId ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface text-ink-2")}>{t.app.all}</button>
-        {(categories.data ?? []).map((c) => (
+        {(categories.data ?? []).filter((c) => c.active && !c.parentId && c.itemCount > 0).map((c) => (
           <button key={c.id} onClick={() => setCategoryId(c.id)} className={cn("shrink-0 rounded-lg border px-3.5 py-1.5 text-sm font-medium", categoryId === c.id ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface text-ink-2")}>{pick(c)}</button>
         ))}
       </div>

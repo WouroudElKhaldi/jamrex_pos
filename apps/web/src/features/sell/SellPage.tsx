@@ -178,7 +178,7 @@ export function SellPage() {
   // one tile per product; its sizes, scents/colours and packs are chosen in the pop-up
   const tiles = groupProducts(items.data?.items ?? [], ar, cart.priceList);
   const wholesale = cart.priceList === "wholesale";
-  const categoryList = [{ id: null as string | null, label: t.sell.favourites, count: null as number | null }, ...(categories.data ?? []).filter((c) => c.active && c.itemCount > 0).map((c) => ({ id: c.id, label: pick(c), count: c.itemCount }))];
+  const categoryList = [{ id: null as string | null, label: t.sell.favourites, count: null as number | null }, ...(categories.data ?? []).filter((c) => c.active && !c.parentId && c.itemCount > 0).map((c) => ({ id: c.id, label: pick(c), count: c.itemCount }))];
   const pickCategory = (id: string | null) => {
     setCategoryId(id);
     setText("");

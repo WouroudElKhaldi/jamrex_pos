@@ -27,7 +27,8 @@ import { SellPage } from "./features/sell/SellPage";
 import { SalesPage } from "./features/sales/SalesPage";
 import { DayReportPage } from "./features/reports/DayReportPage";
 import { AdjustmentsPage, CountsPage, ReceiptsPage, TransfersPage } from "./features/inventory/StockPages";
-import { CategoriesPage } from "./features/products/CategoriesPage";
+import { CategoriesPage, SubCategoriesPage } from "./features/products/CategoriesPage";
+import { AttributesPage, BrandsPage, UnitsPage } from "./features/products/LookupPages";
 import { LocationsPage } from "./features/settings/LocationsPage";
 import { ReturnsPage } from "./features/sales/ReturnsPage";
 import { FinanceCategoriesPage } from "./features/finance/CategoriesPage";
@@ -132,6 +133,10 @@ const router = createBrowserRouter([
               { path: "/inventory/adjustments", element: <RequirePermission anyOf={["stock.view"]}><AdjustmentsPage /></RequirePermission> },
               { path: "/inventory/transfers", element: <RequirePermission anyOf={["stock.view"]}><TransfersPage /></RequirePermission> },
               { path: "/inventory/counts", element: <RequirePermission anyOf={["stock.count"]}><CountsPage /></RequirePermission> },
+              { path: "/sub-categories", element: <RequirePermission anyOf={["items.edit"]}><SubCategoriesPage /></RequirePermission> },
+              { path: "/brands", element: <RequirePermission anyOf={["items.edit"]}><BrandsPage /></RequirePermission> },
+              { path: "/units", element: <RequirePermission anyOf={["items.edit"]}><UnitsPage /></RequirePermission> },
+              { path: "/attributes", element: <RequirePermission anyOf={["items.edit"]}><AttributesPage /></RequirePermission> },
               { path: "/products/categories", element: <RequirePermission anyOf={["items.view"]}><CategoriesPage /></RequirePermission> },
               { path: "/settings/locations", element: <RequirePermission anyOf={["branches.manage", "stock.view"]}><LocationsPage /></RequirePermission> },
               { path: "/sales/returns", element: <RequirePermission anyOf={["sales.view"]}><ReturnsPage /></RequirePermission> },

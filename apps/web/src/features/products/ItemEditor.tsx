@@ -10,6 +10,7 @@ import { useSession } from "@/app/session";
 import { Button, Field, Input, Select, Switch } from "@/ui/controls";
 import { Alert, Badge, Sheet } from "@/ui/layout";
 import { useToast } from "@/ui/toast";
+import { attributesQuery, brandsQuery, unitsQuery } from "./LookupPages";
 import { categoriesQuery } from "./ProductsPage";
 import { PhotoPicker } from "./PhotoPicker";
 import { PerPiece } from "./CartonsSheet";
@@ -32,6 +33,9 @@ const splitCodes = (s: string) => [...new Set(s.split(/[\s,،;]+/).map((x) => x.
 export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose(): void }) {
   const { t, pick } = useI18n();
   const { can } = useSession();
+  const brands = useQuery(brandsQuery);
+  const units = useQuery(unitsQuery);
+  const attributes = useQuery(attributesQuery);
   const err = useErrorText();
   const toast = useToast();
   const qc = useQueryClient();
@@ -51,6 +55,9 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
     variantAr: item?.variantAr ?? "",
     variantEn: item?.variantEn ?? "",
     categoryId: item?.categoryId ?? null,
+    brandId: item?.brandId ?? null,
+    unitId: item?.unitId ?? null,
+    attributeValueIds: item?.attributeValueIds ?? [],
     imageUrl: item?.imageUrl ?? "",
     active: item?.active ?? true,
     trackStock: item?.trackStock ?? true,
@@ -96,6 +103,9 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
       variantAr: d.variantAr,
       variantEn: d.variantEn,
       categoryId: d.categoryId,
+      brandId: d.brandId,
+      unitId: d.unitId,
+      attributeValueIds: d.attributeValueIds,
       imageUrl: d.imageUrl.trim() === "" ? null : d.imageUrl.trim(),
       active: d.active,
       trackStock: d.trackStock,
@@ -169,14 +179,46 @@ export function ItemEditor({ item, onClose }: { item: ItemDto | null; onClose():
             {(p) => (
               <Select {...p} value={d.categoryId ?? ""} disabled={!canEdit} onChange={(e) => setD({ ...d, categoryId: e.target.value || null })}>
                 <option value="">{t.products.noCategory}</option>
-                {categories.data?.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {pick(c)}
-                  </option>
-                ))}
+                {categories.data?.map((c) => {
+                  const parent = categories.data.find((x) => x.id === c.parentId);
+                  return (
+                    <option key={c.id} value={c.id}>
+                      {parent ? `${pick(parent)} › ${pick(c)}` : pick(c)}
+                    </option>
+                  );
+                })}
               </Select>
             )}
           </Field>
+          <Field label={t.catalogue.brand} error={err.field(save.error, "brandId")}>
+            {(p) => (
+              <Select {...p} value={d.brandId ?? ""} disabled={!canEdit} onChange={(e) => setD({ ...d, brandId: e.target.value || null })}>
+                <option value="">{t.app.none}</option>
+                {brands.data?.filter((b) => b.active || b.id === d.brandId).map((b) => <option key={b.id} value={b.id}>{pick(b)}</option>)}
+              </Select>
+            )}
+          </Field>
+          <Field label={t.catalogue.unit} error={err.field(save.error, "unitId")}>
+            {(p) => (
+              <Select {...p} value={d.unitId ?? ""} disabled={!canEdit} onChange={(e) => setD({ ...d, unitId: e.target.value || null })}>
+                <option value="">{t.app.none}</option>
+                {units.data?.filter((u) => u.active || u.id === d.unitId).map((u) => <option key={u.id} value={u.id}>{pick(u)}</option>)}
+              </Select>
+            )}
+          </Field>
+          {attributes.data?.filter((a) => a.active).map((a) => {
+            const ids = new Set(a.values.map((v) => v.id));
+            return (
+              <Field key={a.id} label={pick(a)}>
+                {(p) => (
+                  <Select {...p} value={d.attributeValueIds.find((v) => ids.has(v)) ?? ""} disabled={!canEdit} onChange={(e) => setD({ ...d, attributeValueIds: [...d.attributeValueIds.filter((v) => !ids.has(v)), ...(e.target.value ? [e.target.value] : [])] })}>
+                    <option value="">{t.app.none}</option>
+                    {a.values.map((v) => <option key={v.id} value={v.id}>{pick(v)}</option>)}
+                  </Select>
+                )}
+              </Field>
+            );
+          })}
           <Field label={t.products.code} hint={t.products.codeHint} error={err.field(save.error, "code")}>
             {(p) => <Input {...p} value={d.code} disabled={!canEdit} onChange={(e) => setD({ ...d, code: e.target.value.toUpperCase() })} dir="ltr" />}
           </Field>

@@ -116,7 +116,7 @@ export function ProductsPage() {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.products.search} className="h-11 ps-10" aria-label={t.app.search} />
         </div>
         <div className="flex flex-wrap gap-2">
-          {[{ id: null, label: t.products.allCategories }, ...(categories.data ?? []).filter((c) => c.active).map((c) => ({ id: c.id, label: `${pick(c)} · ${c.itemCount}` }))].map((c) => (
+          {[{ id: null, label: t.products.allCategories }, ...(categories.data ?? []).filter((c) => c.active && !c.parentId).map((c) => ({ id: c.id, label: `${pick(c)} · ${c.itemCount}` }))].map((c) => (
             <button
               key={c.id ?? "all"}
               onClick={() => setCategoryId(c.id)}

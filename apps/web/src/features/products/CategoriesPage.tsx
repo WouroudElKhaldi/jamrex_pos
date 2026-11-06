@@ -12,9 +12,10 @@ export function CategoriesPage() {
   const { t } = useI18n();
   const categories = useQuery(categoriesQuery);
   const [adding, setAdding] = useState(false);
+  const top = categories.data?.filter((c) => !c.parentId) ?? [];
   const exportRows = () => [
     [t.settings.nameAr, t.settings.nameEn, t.menu.products, t.exporting.active],
-    ...(categories.data ?? []).map((c) => [c.nameAr, c.nameEn, c.itemCount, c.active ? t.exporting.yes : t.exporting.no]),
+    ...top.map((c) => [c.nameAr, c.nameEn, c.itemCount, c.active ? t.exporting.yes : t.exporting.no]),
   ];
 
   return (
@@ -36,7 +37,43 @@ export function CategoriesPage() {
             <span className="w-24 text-end">{t.app.active}</span>
           </div>
           {adding && <CategoryRow category={null} onDone={() => setAdding(false)} />}
-          {categories.data?.map((c) => <CategoryRow key={c.id} category={c} />)}
+          {top.map((c) => <CategoryRow key={c.id} category={c} />)}
+        </Card>
+      )}
+    </>
+  );
+}
+
+/** Sub-categories: each sits under one top-level category, and counts towards it everywhere. */
+export function SubCategoriesPage() {
+  const { t, pick } = useI18n();
+  const categories = useQuery(categoriesQuery);
+  const [adding, setAdding] = useState(false);
+  const parents = categories.data?.filter((c) => !c.parentId) ?? [];
+  const subs = categories.data?.filter((c) => c.parentId) ?? [];
+  const parentName = (id: string | null) => {
+    const c = parents.find((x) => x.id === id);
+    return c ? pick(c) : "";
+  };
+  const exportRows = () => [
+    [t.catalogue.parent, t.settings.nameAr, t.settings.nameEn, t.menu.products, t.exporting.active],
+    ...subs.map((c) => [parentName(c.parentId), c.nameAr, c.nameEn, c.itemCount, c.active ? t.exporting.yes : t.exporting.no]),
+  ];
+  return (
+    <>
+      <PageHeader exportRows={exportRows}
+        title={t.menu.subCategories}
+        subtitle={t.catalogue.subCategoriesSubtitle}
+        actions={<Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)} disabled={adding || !parents.length}>{t.catalogue.addSubCategory}</Button>}
+      />
+      {categories.isPending ? (
+        <Spinner />
+      ) : !subs.length && !adding ? (
+        <EmptyState icon={<FolderTree className="size-6" />} title={t.catalogue.addSubCategory} />
+      ) : (
+        <Card className="flex flex-col gap-2 p-5">
+          {adding && <CategoryRow category={null} parents={parents} onDone={() => setAdding(false)} />}
+          {subs.map((c) => <CategoryRow key={c.id} category={c} parents={parents} />)}
         </Card>
       )}
     </>
