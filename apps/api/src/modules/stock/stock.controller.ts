@@ -28,7 +28,7 @@ import {
 } from "@pos/shared";
 import { z } from "zod";
 import { IdParam, ZBody, ZQuery } from "../../core/http/zod.pipe";
-import { RequirePermission } from "../auth/decorators";
+import { RequireAnyPermission, RequirePermission } from "../auth/decorators";
 import { StockService } from "./stock.service";
 
 @Controller("stock")
@@ -54,7 +54,8 @@ export class StockController {
   }
 
   // ── goods received ──
-  @RequirePermission("stock.view")
+  /** purchases (receipts from suppliers) are also read by whoever manages or pays suppliers */
+  @RequireAnyPermission("stock.view", "suppliers.manage", "supplier.pay")
   @Get("receipts")
   receipts(@ZQuery(receiptsQuery) q: ReceiptsQuery): Promise<Page<GoodsReceiptDto>> {
     return this.stock.receipts(q);

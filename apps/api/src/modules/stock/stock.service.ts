@@ -32,6 +32,7 @@ import { AuditService } from "../audit/audit.service";
 import { PushService } from "../push/push.service";
 import { CatalogueRepo, categoryFamily } from "../catalogue/catalogue.repo";
 import { StockLedger } from "./stock.ledger";
+import { SupplierLedger } from "../suppliers/supplier.ledger";
 import { dayAfter, dayStart } from "../cash/cash.service";
 
 type ItemWithPacks = Item & { packs: Pack[] };
@@ -66,6 +67,7 @@ export class StockService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly push: PushService,
+    private readonly suppliers: SupplierLedger,
   ) {}
 
   // ───────────── context helpers ─────────────
@@ -231,9 +233,11 @@ export class StockService {
   async receive(input: ReceiveInput): Promise<GoodsReceiptDto> {
     const { branchId, actor } = this.ctx();
     const id = await this.db.write(async (tx) => {
+      const supplier = input.supplierId ? await this.suppliers.supplier(tx, input.supplierId, branchId) : null;
+      if (supplier && !supplier.active) throw new AppError("validation_failed", { supplierId: ["supplier_inactive"] });
       const number = await nextNumber(tx, "receipt", branchId);
       const receipt = await tx.goodsReceipt.create({
-        data: { branchId, number, source: input.source, reference: input.reference, note: input.note, actorId: actor.employeeId, actorName: actor.displayName },
+        data: { branchId, number, supplierId: supplier?.id ?? null, source: input.source || supplier?.name || "", reference: input.reference, note: input.note, actorId: actor.employeeId, actorName: actor.displayName },
       });
 
       // costs move per item as lines arrive, so two lines of the same item average correctly
@@ -273,7 +277,13 @@ export class StockService {
           await tx.costChange.create({ data: { itemId, costMilli: cost, source: "receipt", reason: `receipt ${number}`, actorId: actor.employeeId, actorName: actor.displayName } });
       }
 
-      await this.audit.record(tx, { action: "stock.receive", entity: "receipt", entityId: receipt.id, summary: `Receipt #${number}: ${input.lines.length} line(s)`, after: input });
+      // a purchase: what the delivery cost is now owed to the supplier (as paid per pack, to the cent)
+      if (supplier) {
+        const owed = Math.round(input.lines.reduce((s, l) => s + l.qtyPacks * l.packCostMilli, 0) / 1000);
+        if (owed > 0) await this.suppliers.post(tx, [{ branchId, supplierId: supplier.id, amount: owed, kind: "PURCHASE", refType: "receipt", refId: receipt.id, note: input.reference }]);
+      }
+
+      await this.audit.record(tx, { action: "stock.receive", entity: "receipt", entityId: receipt.id, summary: `Receipt #${number}: ${input.lines.length} line(s)${supplier ? ` from ${supplier.name}` : ""}`, after: input });
       return receipt.id;
     });
     return this.receipt(id);
@@ -287,12 +297,14 @@ export class StockService {
     return {
       id: r.id,
       number: r.number,
+      supplierId: r.supplierId,
       source: r.source,
       reference: r.reference,
       note: r.note,
       actorName: r.actorName,
       at: r.at.toISOString(),
       lines: r.lines.map((l) => ({ itemId: l.itemId, nameAr: label(l.itemId, true), nameEn: label(l.itemId, false), packId: l.packId, qtyPacks: l.qtyPacks, qtyBase: l.qtyBase, locationId: l.locationId, form: l.form, unitCostMilli: l.unitCostMilli })),
+      total: Math.round(r.lines.reduce((s, l) => s + l.qtyPacks * l.qtyBase * l.unitCostMilli, 0) / 1000),
     };
   }
 
@@ -307,6 +319,7 @@ export class StockService {
       ...(q.source ? { source: { contains: q.source, mode: "insensitive" } } : {}),
       ...(q.reference ? { reference: { contains: q.reference, mode: "insensitive" } } : {}),
       ...(q.actor ? { actorName: { contains: q.actor, mode: "insensitive" } } : {}),
+      ...(q.supplierId ? { supplierId: q.supplierId } : q.supplied ? { supplierId: q.supplied === "yes" ? { not: null } : null } : {}),
       AND: [...(itemIds ? [{ lines: { some: { itemId: { in: itemIds } } } }] : []), ...(q.locationId ? [{ lines: { some: { locationId: q.locationId } } }] : [])],
     };
     const [rows, total] = await Promise.all([

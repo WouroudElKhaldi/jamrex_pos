@@ -16,6 +16,8 @@ export const receiveLineInput = z.object({
 });
 
 export const receiveInput = z.object({
+  /** a supplier on file: the delivery's cost is added to what we owe them (a purchase) */
+  supplierId: id.optional(),
   source: optionalText(120),
   reference: optionalText(60),
   note: optionalText(500),
@@ -119,6 +121,9 @@ export const receiptsQuery = z.object({
   /** an item's name, code or barcode text: receipts with a line of it */
   item: textFilter,
   locationId: id.optional(),
+  supplierId: id.optional(),
+  /** yes: purchases from a supplier on file · no: everything else (head office, transfers in…) */
+  supplied: z.enum(["yes", "no"]).optional(),
 });
 export type ReceiptsQuery = z.infer<typeof receiptsQuery>;
 

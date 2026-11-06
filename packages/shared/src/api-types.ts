@@ -301,12 +301,17 @@ export interface StockMoveDto {
 export interface GoodsReceiptDto {
   id: string;
   number: number;
+  /** the supplier on file it came from: its cost was added to what we owe them */
+  supplierId: string | null;
   source: string;
   reference: string;
   note: string;
   actorName: string;
   at: string;
+  /** qtyBase is the pack's size: units received = qtyPacks × qtyBase */
   lines: { itemId: string; nameAr: string; nameEn: string; packId: string; qtyPacks: number; qtyBase: number; locationId: string; form: "SEALED" | "LOOSE"; unitCostMilli: number }[];
+  /** what the delivery cost, base minor units */
+  total: number;
 }
 
 export interface StockCountDto {
