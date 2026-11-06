@@ -58,17 +58,30 @@ Phase 1 so far:
 - Catalogue import (2026-11-06): `npm run import:miniyeh -w @pos/api -- <jamrex.dump> [--images <uploads.tar.gz>] [--dry-run]`
   (set PG_RESTORE to pg_restore.exe if it is not on PATH; on this PC `C:/Program Files/PostgreSQL/18/bin/pg_restore.exe`).
   Reads the dump file only (`../jamrex_akkar/deploy-bundle/jamrex.dump`, dated 7 Oct); the shop DB on :5432 refused the .env login, never touched. One item per shop variant (size x scent), one Single pack, retail price; matched by sourceKey so re-runs update and add only, new price rows only when changed, namesLocked names kept, stock and cost never imported. Dev DB now has 12 shop categories + 139 items, all with 0 stock and no cost. Photos: the shop's uploads are not online (jamrex-miniyeh.com redirects to jamrexlb.com, 404), so they are served locally: `--images ../jamrex_akkar/deploy-bundle/uploads.tar.gz` copies each used photo (read in Node, no tar binary) into `MEDIA_DIR/miniyeh/...` (env `MEDIA_DIR`, default `apps/api/media`, gitignored) and sets `imageUrl` to `/api/media/miniyeh/...`. The API serves `/api/media/*` publicly, images only (webp/jpg/png), 30-day cache, 404 otherwise. 115 photos (5.5 MB) cover all 139 items; checked on `/products` and `/sell`. Production backups must include `MEDIA_DIR`.
+- Photo upload (2026-11-06): item editor picks a photo (file or camera), shrinks it in the browser to 800px webp, sends raw bytes to
+  `POST /api/items/photo` (items.edit; 3 MB max; kept only if the bytes really are webp/jpeg/png, random name under
+  `MEDIA_DIR/items/YYYY/MM/`; audited). Checked: real photo stored, fake "image" with script refused (422).
+- Till redesign (2026-11-06), `/sell`: photo tiles, one tile per product (same names + category) showing category and size/scent,
+  or "N sizes / N kinds" when there are several; tapping those opens `VariantPicker` (size → scent/colour → pack with price).
+  Customer name field (optional, 60 chars): names held sales (HeldSale.label), saved on the sale (`Sale.customerName`, migration
+  `20261106150000_sale_customer_name`), printed on the receipt. Held count badge in the top bar. Checked end to end (hold, resume, pay,
+  receipt #7 shows the name). The owner wants NO browser alert/confirm/prompt anywhere: the only one (clear sale) is now an inline confirm.
+- Export everywhere (2026-11-06): `PageHeader exportRows={...}` adds an Export menu (Excel .xlsx or CSV) on every data page; reports
+  use `ReportActions`. Writers are in `packages/shared/src/text/sheet.ts` (no library; tests pass; Excel opens the files, RTL in Arabic,
+  numbers stay numbers, dates as `YYYY-MM-DD HH:MM`, CSV guarded against formula injection). Paged lists export ALL rows via
+  `fetchAllPages` (100 per request). Open to everyone who can see the page: the `reports.export` permission is no longer checked
+  (left in the catalogue; remove it or reuse it later). Not on form-only pages (account, labels, business details).
 
 ## Git
 
 History was rewritten on 2026-11-06 at the owner's request: only `wouroudelkhaldi`, no co-author lines, small commits.
-Everything up to the catalogue import with local photos is committed; the working tree is clean.
+Everything up to the export work is committed; the working tree is clean.
 The owner's global `commit-msg` hook rejects any AI attribution in commit messages (and now runs correctly). Never bypass it.
 
 ## Next, in order
 
 1. Test-print a label and scan it with a real scanner.
-2. Receive opening stock and enter costs for the imported items (all at 0 stock, no cost). Photo upload in the item editor (into MEDIA_DIR) is not built yet.
+2. Receive opening stock and enter costs for the imported items (all at 0 stock, no cost).
 3. Margin by month report `/reports/margin` (still "soon" in the menu); can reuse `/reports/items` per month.
 4. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
 5. Phase 2: customers, suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
@@ -84,3 +97,5 @@ When a "soon" page gets built, remove its `soon` flag in `src/app/nav.tsx` and a
 - The dev test-account table is in `dev/README.md` (local dev database only).
 - In Git Bash, set `MSYS_NO_PATHCONV=1` before passing `/route` arguments to scripts, or they turn into Windows paths.
 - After a Prisma schema change: stop the API, `npm run db:deploy -w @pos/api`, `npx prisma generate` in apps/api, start it again (Windows locks the engine file).
+  Stopping the background `npm run dev` can leave the old `node dist/main` holding port 3101; kill it, or the new API never starts and old code keeps answering.
+- Never use window.alert / confirm / prompt in the web app (owner's rule): confirm inline or in a sheet.
