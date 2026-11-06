@@ -17,6 +17,9 @@ export interface CartLine {
 export interface Cart {
   lines: CartLine[];
   discountBp: number;
+  /** optional, typed by the cashier: names a held sale and is printed on the receipt */
+  customerName: string;
+  setCustomerName(name: string): void;
   priced: PricedCart;
   /** adds a pack; the same pack again just raises its quantity */
   add(item: ItemDto, pack: PackDto, qty?: number): void;
@@ -25,7 +28,7 @@ export interface Cart {
   setDiscount(bp: number): void;
   remove(packId: string): void;
   clear(): void;
-  replace(lines: CartLine[], discountBp: number): void;
+  replace(lines: CartLine[], discountBp: number, customerName?: string): void;
 }
 
 export function lineFrom(item: ItemDto, pack: PackDto, qty: number): CartLine {
@@ -47,6 +50,7 @@ export function lineFrom(item: ItemDto, pack: PackDto, qty: number): CartLine {
 export function useCart(): Cart {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [discountBp, setDiscountBp] = useState(0);
+  const [customerName, setCustomerName] = useState("");
   const priced = useMemo(() => priceCart(lines, discountBp), [lines, discountBp]);
 
   const add = useCallback((item: ItemDto, pack: PackDto, qty = 1) => {
@@ -66,13 +70,15 @@ export function useCart(): Cart {
   const clear = useCallback(() => {
     setLines([]);
     setDiscountBp(0);
+    setCustomerName("");
   }, []);
-  const replace = useCallback((next: CartLine[], bp: number) => {
+  const replace = useCallback((next: CartLine[], bp: number, name = "") => {
     setLines(next);
     setDiscountBp(bp);
+    setCustomerName(name);
   }, []);
 
-  return { lines, discountBp, priced, add, setQty, setLineDiscount, setDiscount: setDiscountBp, remove, clear, replace };
+  return { lines, discountBp, customerName, setCustomerName, priced, add, setQty, setLineDiscount, setDiscount: setDiscountBp, remove, clear, replace };
 }
 
 /** Accepted currencies with today's rates, in the shape the shared money code expects. */

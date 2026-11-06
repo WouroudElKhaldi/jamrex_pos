@@ -66,6 +66,11 @@ export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sal
         <p className="text-xs">
           {t.sell.cashier}: {sale.employeeName}
         </p>
+        {sale.customerName && (
+          <p className="text-xs font-semibold">
+            {t.sell.customer}: {sale.customerName}
+          </p>
+        )}
         <div className="my-2 border-t border-dashed border-black" />
         {sale.lines.map((l, i) => (
           <div key={i} className="mb-1.5">

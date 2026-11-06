@@ -58,6 +58,7 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
         clientRef: clientRef.current,
         lines: cart.lines.map((l) => ({ packId: l.packId, qty: l.qty, discountBp: l.discountBp })),
         discountBp: cart.discountBp,
+        customerName: cart.customerName.trim(),
         tendered,
         changeKind: plan?.kind,
         expectedTotal: total,
