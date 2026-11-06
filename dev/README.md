@@ -28,12 +28,12 @@ Open http://localhost:3100 (any browser on this PC). One account per starter rol
 | Manager (مدير) | Sami | `sami` | `Dev-Manager-pass-26` |
 | Accountant (محاسب) | Lina | `lina` | `Dev-Accountant-pass-26` |
 | Supervisor (مشرف) | Karim | `karim` | `Dev-Supervisor-pass-26` |
-| Cashier (كاشير) | Rana | `rana` | `Cashier-own-pass-26` |
+| Cashier (كاشير) | Rana | `rana` | `Dev-Cashier-own-2026` |
 | Stock keeper (أمين مستودع) | Omar | `omar` | `Dev-Stock-pass-2026` |
-| Sales rep (موزّع) | Hadi | `hadi` | `Dev-SalesRep-pass-26` |
+| Sales rep (موزّع) | Hadi | `hadi` | `Dev-SalesRep-own-2026` |
 
-Every account except `owner` was created (or reset) by the owner, so its password is
-**temporary**: the first sign-in asks for a new one. If you change it, update this table.
+Rana and Hadi have set their own passwords. Every other account except `owner` was created (or
+reset) by the owner, so its password is **temporary**: the first sign-in asks for a new one. If you change it, update this table.
 5 wrong passwords lock an account; the owner unlocks it with Employees → New password.
 
 ## Changing the database schema (Windows)

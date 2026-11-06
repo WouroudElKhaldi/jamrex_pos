@@ -1,7 +1,7 @@
 # Handoff: where the POS stands and what's next
 
 Read this first if you are picking the work up in a new session. Kept up to date at the end of every working session.
-Last updated: 2026-11-06 (wholesale prices), branch `phase-1/retail-till`.
+Last updated: 2026-11-06 (phone app, customers and debts, till and receipt redesign), branch `phase-1/retail-till`.
 
 ## What this is
 
@@ -20,6 +20,7 @@ Read in this order: `POS-BRIEF.md` (the original brief, may sit outside the repo
 - Commit only as `wouroudelkhaldi <wouroudelkhaldi@gmail.com>`. No Co-Authored-By, "Generated with" or any AI mention in commits, PRs or files. Small commits: one per page, API module or migration.
 - Nothing in the UI should look machine-generated: no sparkles or magic icons, no glowing blobs, no emoji. Plain, professional shop software.
 - The sidebar is always on screen: full menu from 768px up, an icon strip below that. No drawer.
+  The owner's one exception: the phone app under `/app` has bottom tabs instead, because it must look like an app.
 - Code: very clean, solid architecture, maximum security (deny-by-default guards, audit in the same transaction, least-privilege DB role).
 - Update this file before ending every session.
 
@@ -109,14 +110,40 @@ Phase 1 so far:
   Decisions taken without the owner (easy to change in `vans.service.ts`): tracking only during trips, the storage rule above,
   OSM tiles from tile.openstreetmap.org (fine for a few viewers; heavy use needs another tile host per OSM's policy).
 
+- **Installable app (PWA).** `public/manifest.webmanifest`, hand-written `public/sw.js` (never touches `/api` or other origins; only
+  the shell opens offline), `src/lib/pwa.ts` (register, install offer, iPhone hint, push on/off/test). Chrome reports it installable
+  with no errors. `start_url` is `/`, and `Landing` decides: phones, and the installed app under 1024px, go to `/app`; a till PC keeps
+  the full system. "Full system" in More sets `pos.fullSystem`; the phone icon in the top bar clears it.
+- **Push.** `modules/push`: VAPID keys in `Setting` `push.vapid`, endpoint allow-list against SSRF, sign-out drops the device. Alerts: void,
+  drawer difference, credit refused, debt collected, trip start/end, van loaded. **Real delivery is NOT verified**: headless Chrome
+  can't reach the push service, so the browser never finished subscribing. Needs a real phone over https.
+- **Phone app** (`features/mobile`, routes `/app/*`): Home (drawer, my day, shop day, shortcuts), Sell, Customers, Trip or Map, More,
+  History. Tabs and blocks follow permissions. "My sales today" is net of returns so it compares with the day report.
+- **Customers and debts** (`features/customers`, `modules/customers`): statement, open debts, collection in any currency into the
+  person's own drawer, earlier debt, write-off, receivables by age at `/reports/receivables`. Append-only `DebtMove`/`DebtPayment`;
+  debts are derived oldest-first from the ledger, there are no allocation rows. Credit at checkout: pick a customer, "rest on account".
+- **Vans sell.** A VAN location can belong to one rep (`Location.employeeId`, set in Settings → Locations). That rep's sales, stock view
+  and refusals use the van; a van can't go negative. A return lands where the person taking it is (`salesLocation` of the actor), so
+  a return taken at the shop goes to the shop floor. A void puts stock back where it left. Reps have no `sell.return` by default.
+- **Till redesign.** Category rail from 1280px (chips below), shared `ProductTile` (same shape everywhere, in-cart count, stock from
+  `/sales/my-stock`), tighter cart, full-width Pay. Scanner and keyboard logic unchanged. `/sell` on a phone redirects to `/app/sell`.
+- **Receipt.** Pure black for thermal printers. Printed from a copy directly under `<body>` (`.receipt-print`), because anything in the
+  sheet is cut at its edge. `@page` can't follow content (`size: 80mm auto` is invalid and fell back to A4), so `printAtLength`
+  measures the receipt and sets the exact page for that print. PDF check: one page, 80 mm wide. Not tried on a real thermal printer.
+
 ## Git
 
 History was rewritten on 2026-11-06 at the owner's request: only `wouroudelkhaldi`, no co-author lines, small commits.
-Everything is committed (cartons, van tracking, wholesale prices); the working tree is clean.
+Everything is committed; the working tree is clean. Nothing has been pushed.
 The owner's global `commit-msg` hook rejects any AI attribution in commit messages (and now runs correctly). Never bypass it.
 
 ## Next, in order
 
+0. On real phones over https: install the app, turn notifications on, send a test, and do one van sale end to end. Print one receipt on the
+   shop's thermal printer. Then the rest of what the friend's project (`diyaa-stock`) has that we don't: suppliers, purchase invoices,
+   supplier payments, returns to suppliers, sales by location/van, brands and product types. Its code can't be copied as it is: float
+   money, prices from the client, editable invoices, no permission checks. Bluetooth Classic printing can't work from a website; ask
+   for the printer model (print dialog, RawBT on Android, or a BLE printer). Decide whether reps may take returns (`sell.return`).
 1. Van tracking on a real phone over https: open `/trip` on the distributor's phone, check GPS accuracy, battery and
    that the screen stays on; ask the owner whether the storage rule (25 m / 60 s) and trips-only tracking suit them.
 2. Test-print a label and scan it with a real scanner.
@@ -124,7 +151,7 @@ The owner's global `commit-msg` hook rejects any AI attribution in commit messag
    Enter wholesale carton prices for what distributors sell; grant `sell.wholesale_price` to the distributor's role.
 4. Margin by month report `/reports/margin` (still "soon" in the menu); can reuse `/reports/items` per month.
 5. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
-6. Phase 2: customers, suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
+6. Phase 2: suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
 
 When a "soon" page gets built, remove its `soon` flag in `src/app/nav.tsx` and add the route in `src/main.tsx`.
 
@@ -143,4 +170,11 @@ When a "soon" page gets built, remove its `soon` flag in `src/app/nav.tsx` and a
 - `nest start --watch` does not restart while any file has a TypeScript error: it keeps serving the old build (new routes 404).
 - Dev DB: migration `20261106190000_vans` was applied on its own (`prisma db execute` + `migrate resolve --applied`) before
   `20261106170000_wholesale_price_list`; both are applied now. A fresh install applies them in order.
+- Dev DB holds test data from this work that can't be removed (append-only): customers named `TEST زبون ...`, sales #10 to about #19, returns #4
+  and #5, shift #4, a van `TEST Hadi van` assigned to Hadi and a drawer `TEST van drawer`. While that van is active, Hadi sells from it.
+- A new direct dependency imported mid-session can leave Vite serving a blank page (504 Outdated Optimize Dep). List it in `optimizeDeps.include`.
+- `prisma generate` can print EPERM on the engine file while the API runs; the client and types are still generated if only that file failed.
+- Leftover `nest --watch` process trees may be running on this PC; close them from Task Manager if the API acts stale.
+- `npm audit` lists 6 high findings, including zod (the fix is the breaking zod 4). Not addressed.
+- Testing in Chrome: incognito contexts report the app as not installable and refuse push. Use a persistent profile.
 - Never use window.alert / confirm / prompt in the web app (owner's rule): confirm inline or in a sheet.
