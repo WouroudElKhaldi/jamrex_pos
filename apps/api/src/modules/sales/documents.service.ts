@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { Invoice, Prisma, Quote, QuoteLine } from "@prisma/client";
 import {
-  effectiveDiscountBp,
+  manualDiscountBp,
   priceCart,
   withinLimit,
   type InvoiceDetailDto,
@@ -20,6 +20,7 @@ import { PrismaService } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { CatalogueRepo, RETAIL_LIST } from "../catalogue/catalogue.repo";
+import { DiscountsService } from "../catalogue/discounts.service";
 import { dayAfter, dayStart } from "../cash/cash.service";
 import { DebtLedger } from "../customers/debt.ledger";
 import { currentTaxBp } from "../settings/settings.service";
@@ -33,6 +34,7 @@ export class DocumentsService {
   constructor(
     private readonly db: PrismaService,
     private readonly catalogue: CatalogueRepo,
+    private readonly discounts: DiscountsService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly debts: DebtLedger,
@@ -128,15 +130,24 @@ export class DocumentsService {
       const packs = await tx.pack.findMany({ where: { id: { in: input.lines.map((l) => l.packId) } }, include: { item: true } });
       const packById = new Map(packs.map((p) => [p.id, p]));
       const prices = await this.catalogue.listPrices(packs.map((p) => p.id), listId, tx);
-      const lines = input.lines.map((l) => {
+      const raw = input.lines.map((l) => {
         const pack = packById.get(l.packId);
         if (!pack || !pack.active || !pack.item.active) throw new AppError("validation_failed", { lines: ["unknown_pack"] });
         const unitPrice = prices.get(pack.id);
         if (unitPrice === null || unitPrice === undefined) throw new AppError("validation_failed", { lines: [`no_price:${pack.item.nameEn}`] });
         return { ...l, pack, unitPrice };
       });
+      // automatic discounts: the best running one per line, unless the cashier's own is bigger
+      const auto = await this.discounts.forLines(tx, raw, listId);
+      const lines = raw.map((l, i) => {
+        const a = auto[i];
+        return { ...l, discountBp: Math.max(l.discountBp, a?.discountBp ?? 0), discountId: a && a.discountBp >= l.discountBp ? a.id : null };
+      });
       const cart = priceCart(lines, input.discountBp);
-      if (cart.discount > 0 && !withinLimit(g["sell.discount"], effectiveDiscountBp(cart))) throw new AppError("limit_exceeded", { discountBp: ["discount_over_limit"] });
+      // the cashier's limit covers only what they added on top of the automatic discounts
+      const autoCart = priceCart(lines.map((l, i) => ({ ...l, discountBp: auto[i]?.discountBp ?? 0 })), 0);
+      const manualBp = manualDiscountBp(cart, autoCart);
+      if (manualBp > 0 && !withinLimit(g["sell.discount"], manualBp)) throw new AppError("limit_exceeded", { discountBp: ["discount_over_limit"] });
 
       const customer = input.customerId ? await this.debts.customer(tx, input.customerId, branchId) : null;
       const number = await nextNumber(tx, "quote", branchId);

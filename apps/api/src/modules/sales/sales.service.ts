@@ -4,7 +4,7 @@ import type { Prisma, Sale, SaleLine, SaleReturn, SaleReturnLine, SaleVoid } fro
 import {
   asBase,
   creditRoom,
-  effectiveDiscountBp,
+  manualDiscountBp,
   priceCart,
   roundingToMilli,
   settle,
@@ -32,6 +32,7 @@ import { AuditService } from "../audit/audit.service";
 import { CashLedger } from "../cash/cash.ledger";
 import { dayAfter, dayStart } from "../cash/cash.service";
 import { CatalogueRepo, RETAIL_LIST } from "../catalogue/catalogue.repo";
+import { DiscountsService } from "../catalogue/discounts.service";
 import { DebtLedger } from "../customers/debt.ledger";
 import { PushService } from "../push/push.service";
 import { RatesService, localDay } from "../rates/rates.service";
@@ -53,6 +54,7 @@ export class SalesService {
   constructor(
     private readonly db: PrismaService,
     private readonly catalogue: CatalogueRepo,
+    private readonly discounts: DiscountsService,
     private readonly stock: StockLedger,
     private readonly cash: CashLedger,
     private readonly rates: RatesService,
@@ -203,16 +205,24 @@ export class SalesService {
       const packById = new Map(packs.map((p) => [p.id, p]));
       // the list's own price for the pack, else retail less the list's discount
       const prices = await this.catalogue.listPrices(packs.map((p) => p.id), listId, tx);
-      const lines = input.lines.map((l) => {
+      const raw = input.lines.map((l) => {
         const pack = packById.get(l.packId);
         if (!pack || !pack.active || !pack.item.active) throw new AppError("validation_failed", { lines: ["unknown_pack"] });
         const unitPrice = prices.get(pack.id);
         if (unitPrice === null || unitPrice === undefined) throw new AppError("validation_failed", { lines: [`no_price:${pack.item.nameEn}`] });
         return { ...l, pack, unitPrice };
       });
+      // automatic discounts: the best running one per line, unless the cashier's own is bigger
+      const auto = await this.discounts.forLines(tx, raw, listId);
+      const lines = raw.map((l, i) => {
+        const a = auto[i];
+        return { ...l, discountBp: Math.max(l.discountBp, a?.discountBp ?? 0), discountId: a && a.discountBp >= l.discountBp ? a.id : null };
+      });
       const cart = priceCart(lines, input.discountBp);
-
-      if (cart.discount > 0 && !withinLimit(g["sell.discount"], effectiveDiscountBp(cart))) throw new AppError("limit_exceeded", { discountBp: ["discount_over_limit"] });
+      // the cashier's limit covers only what they added on top of the automatic discounts
+      const autoCart = priceCart(lines.map((l, i) => ({ ...l, discountBp: auto[i]?.discountBp ?? 0 })), 0);
+      const manualBp = manualDiscountBp(cart, autoCart);
+      if (manualBp > 0 && !withinLimit(g["sell.discount"], manualBp)) throw new AppError("limit_exceeded", { discountBp: ["discount_over_limit"] });
       if (cart.total !== input.expectedTotal) throw new AppError("conflict", { _: ["price_changed"] });
 
       // ── the customer's account: serializable, so two sales can't both slip under the limit ──
@@ -266,6 +276,7 @@ export class SalesService {
               qtyBase: l.pack.qtyBase,
               unitPrice: l.unitPrice,
               discountBp: l.discountBp,
+              discountId: l.discountId,
               lineTotal: cart.lines[i]!.lineTotal,
               unitCostMilli: costs.get(l.pack.itemId) ?? null,
             })),
