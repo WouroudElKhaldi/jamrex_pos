@@ -15,6 +15,7 @@ import { Alert, Sheet, Spinner } from "@/ui/layout";
 import { categoriesQuery } from "../products/ProductsPage";
 import { lineFrom, priceOf, pricedCurrencies, useCart } from "./cart";
 import type { PriceListKey } from "@pos/shared";
+import { usePriceLists, usePriceRules } from "@/lib/priceLists";
 import { beep } from "./feedback";
 import { hasArabic, latinize, normalizeDigits, useScanner } from "@/lib/scanner";
 import { CameraScanButton } from "@/ui/CameraScan";
@@ -39,6 +40,8 @@ export function SellPage() {
   const categories = useQuery(categoriesQuery);
   const stock = useQuery({ queryKey: ["my-stock"], queryFn: () => api.get<MyStockDto>("/sales/my-stock"), refetchInterval: 60_000 });
   const cart = useCart();
+  const lists = usePriceLists();
+  usePriceRules();
 
   const scanRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -245,7 +248,7 @@ export function SellPage() {
   const ar = locale === "ar";
   // one tile per product; its sizes, scents/colours and packs are chosen in the pop-up
   const tiles = groupProducts(items.data?.items ?? [], ar, cart.priceList);
-  const wholesale = cart.priceList === "wholesale";
+  const wholesale = cart.priceList !== "retail";
   const categoryList = [{ id: null as string | null, label: t.sell.favourites, count: null as number | null }, ...(categories.data ?? []).filter((c) => c.active && !c.parentId && c.itemCount > 0).map((c) => ({ id: c.id, label: pick(c), count: c.itemCount }))];
   const pickCategory = (id: string | null) => {
     setCategoryId(id);
@@ -433,21 +436,21 @@ export function SellPage() {
 
             <div className="flex shrink-0 flex-col gap-2 border-b border-line p-3">
               {can("sell.wholesale_price") && (
-                <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-0.5" role="radiogroup" aria-label={t.sell.priceList}>
-                  {(["retail", "wholesale"] as PriceListKey[]).map((k) => (
+                <div className="flex flex-wrap gap-1 rounded-lg bg-surface-2 p-0.5" role="radiogroup" aria-label={t.sell.priceList}>
+                  {lists.active.map((l) => (
                     <button
-                      key={k}
+                      key={l.id}
                       role="radio"
-                      aria-checked={cart.priceList === k}
-                      onClick={() => cart.setPriceList(k)}
-                      className={cn("rounded-md py-1.5 text-sm font-semibold transition", cart.priceList === k ? (k === "wholesale" ? "bg-warn text-white shadow-sm" : "bg-surface text-ink shadow-sm") : "text-ink-3 hover:text-ink")}
+                      aria-checked={cart.priceList === l.id}
+                      onClick={() => cart.setPriceList(l.id)}
+                      className={cn("min-w-[30%] flex-1 rounded-md px-2 py-1.5 text-sm font-semibold transition", cart.priceList === l.id ? (l.isRetail ? "bg-surface text-ink shadow-sm" : "bg-warn text-white shadow-sm") : "text-ink-3 hover:text-ink")}
                     >
-                      {k === "retail" ? t.sell.retail : t.sell.wholesale}
+                      {pick(l)}
                     </button>
                   ))}
                 </div>
               )}
-              {wholesale && <p className="rounded-lg bg-warn-soft px-3 py-1.5 text-xs font-medium text-warn">{t.sell.wholesaleOn}</p>}
+              {wholesale && <p className="rounded-lg bg-warn-soft px-3 py-1.5 text-xs font-medium text-warn">{f(t.sell.listOn, { list: lists.nameOf(cart.priceList) })}</p>}
               <label className="flex items-center gap-2 rounded-lg border border-line px-3 focus-within:border-brand">
                 <UserRound className="size-4 shrink-0 text-ink-3" aria-hidden />
                 <input

@@ -10,6 +10,7 @@ import { Button } from "@/ui/controls";
 import { Alert, Sheet } from "@/ui/layout";
 import { printDirect, usePrinter } from "@/lib/printer";
 import { pricedCurrencies } from "./cart";
+import { usePriceLists } from "@/lib/priceLists";
 
 const PX_PER_MM = 96 / 25.4;
 
@@ -113,6 +114,7 @@ export function ReceiptView({ sale, onClose, copy = false, gift = false, auto = 
 /** Black on white only: a thermal printer has no grey, so weight and size carry the hierarchy. */
 function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift: boolean }) {
   const { t, f, dateTime, locale, number } = useI18n();
+  const lists = usePriceLists();
   const { me } = useSession();
   const money = useMoney();
   const { receipt, tax, docNo } = useDocuments();
@@ -152,7 +154,7 @@ function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift
         <Line k={t.exporting.date} v={dateTime(sale.at)} />
         {receipt.showCashier && <Line k={t.sell.cashier} v={sale.employeeName} />}
         {sale.customerName && <Line k={t.sell.customer} v={<b>{sale.customerName}</b>} />}
-        {sale.priceList === "wholesale" && <p className="font-bold">{t.sell.wholesaleReceipt}</p>}
+        {sale.priceList !== "retail" && <p className="font-bold">{sale.priceList === "wholesale" ? t.sell.wholesaleReceipt : lists.nameOf(sale.priceList)}</p>}
       </section>
 
       <div className="mt-2 flex justify-between border-b border-black pb-1 text-[11.5px] font-bold">

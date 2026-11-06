@@ -12,6 +12,7 @@ import { Button, Input, Switch } from "@/ui/controls";
 import { Alert, Sheet } from "@/ui/layout";
 import { CustomerPicker } from "../customers/CustomerPicker";
 import type { Cart } from "./cart";
+import { usePriceLists } from "@/lib/priceLists";
 
 /** Quick-cash buttons per currency, in minor units. */
 const QUICK: Record<string, number[]> = {
@@ -30,6 +31,7 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
   const money = useMoney();
   const err = useErrorText();
   const [customer, setCustomer] = useState<CustomerDto | null>(null);
+  const lists = usePriceLists();
   const [onAccount, setOnAccount] = useState(false);
   const base = currencies.find((c) => c.code === money.base?.code) ?? currencies[0]!;
   const [text, setText] = useState<Record<string, string>>({});
@@ -133,6 +135,12 @@ export function PaymentDialog({ cart, currencies, onPaid, onClose }: { cart: Car
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium text-ink">{t.sell.customer}</p>
             <CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (!c) setOnAccount(false); }} />
+            {customer?.priceListId && customer.priceListId !== cart.priceList && can("sell.wholesale_price") && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+                <span className="font-medium">{f(t.sell.customerList, { list: lists.nameOf(customer.priceListId) })}</span>
+                <Button size="sm" onClick={() => cart.setPriceList(customer.priceListId!)}>{t.sell.useList}</Button>
+              </div>
+            )}
             {customer && can("sell.credit") && (
               <>
                 <Switch checked={onAccount} onChange={setOnAccount} label={t.customers.restOnAccount} disabled={room === 0} />

@@ -17,6 +17,7 @@ import { PaymentDialog } from "../sell/PaymentDialog";
 import { ReceiptView } from "../sell/Receipt";
 import { groupUnits, ProductTile } from "../sell/ProductTile";
 import { groupProducts, VariantPicker, type ProductGroup } from "../sell/VariantPicker";
+import { usePriceLists, usePriceRules } from "@/lib/priceLists";
 
 /**
  * Selling from the phone: search, tap, pay. Same cart, same checkout and same server rules as the
@@ -29,6 +30,8 @@ export function AppSellPage() {
   const toast = useToast();
   const qc = useQueryClient();
   const cart = useCart();
+  const lists = usePriceLists();
+  usePriceRules();
   const ar = locale === "ar";
 
   const till = useQuery({ queryKey: ["till"], queryFn: () => api.get<TillStateDto>("/sales/till"), refetchInterval: 60_000 });
@@ -94,10 +97,10 @@ export function AppSellPage() {
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t.mobile.searchItems} className="h-12 ps-9" aria-label={t.mobile.searchItems} />
       </div>
       {can("sell.wholesale_price") && (
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="group">
-          {(["retail", "wholesale"] as const).map((list) => (
-            <button key={list} onClick={() => cart.setPriceList(list)} className={cn("rounded-lg py-2 text-sm font-semibold transition", cart.priceList === list ? "bg-surface text-ink shadow-sm" : "text-ink-3")}>
-              {list === "retail" ? t.sell.retail : t.sell.wholesale}
+        <div className="flex flex-wrap gap-1 rounded-xl bg-surface-2 p-1" role="group">
+          {lists.active.map((l) => (
+            <button key={l.id} onClick={() => cart.setPriceList(l.id)} className={cn("min-w-[30%] flex-1 rounded-lg px-2 py-2 text-sm font-semibold transition", cart.priceList === l.id ? "bg-surface text-ink shadow-sm" : "text-ink-3")}>
+              {pick(l)}
             </button>
           ))}
         </div>

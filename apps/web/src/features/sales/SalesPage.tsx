@@ -17,6 +17,7 @@ import { useToast } from "@/ui/toast";
 import { ReceiptView } from "../sell/Receipt";
 import { IssueInvoiceSheet } from "../documents/InvoicesPages";
 import { fetchAllPages, useMajor, stamp } from "@/ui/export";
+import { usePriceLists } from "@/lib/priceLists";
 
 function status(s: SaleDto): { label: "voided" | "returned" | "partReturned" | null; tone: "danger" | "warn" | "neutral" } {
   if (s.voided) return { label: "voided", tone: "danger" };
@@ -27,7 +28,8 @@ function status(s: SaleDto): { label: "voided" | "returned" | "partReturned" | n
 }
 
 export function SalesPage() {
-  const { t, f, locale, dateTime } = useI18n();
+  const { t, f, pick, locale, dateTime } = useI18n();
+  const lists = usePriceLists();
   const { docNo } = useDocuments();
   const money = useMoney();
   const [open, setOpen] = useState<SaleDto | null>(null);
@@ -39,10 +41,10 @@ export function SalesPage() {
       { key: "employee", label: t.cols.cashier, kind: "text" },
       { key: "status", label: t.cols.status, kind: "select", options: [{ value: "clean", label: t.cols.clean }, { value: "partial", label: t.sales.partReturned }, { value: "full", label: t.sales.returned }, { value: "voided", label: t.sales.voided }] },
       { key: "credit", label: t.cols.payment, kind: "select", options: [{ value: "yes", label: t.cols.onCredit }, { value: "no", label: t.cols.paid }] },
-      { key: "priceList", label: t.sell.priceList, kind: "select", options: [{ value: "retail", label: t.sell.retail }, { value: "wholesale", label: t.sell.wholesale }] },
+      { key: "priceList", label: t.sell.priceList, kind: "select", options: lists.all.map((l) => ({ value: l.id, label: pick(l) })) },
       { key: "total", label: t.sell.total, kind: "money" },
     ],
-    [t],
+    [t, pick, lists.all],
   );
   const { list, query } = useServerList<SaleDto>({ key: "sales", path: "/sales", filters });
 
@@ -53,7 +55,7 @@ export function SalesPage() {
     return [
       [t.exporting.number, t.exporting.date, t.sell.cashier, t.sell.customer, t.sell.priceList, t.stockPages.item, t.sell.qty, t.sell.unitPrice, `${t.sell.discount} %`, t.sell.total, t.exporting.status],
       ...all.flatMap((s) =>
-        s.lines.map((l) => [s.number, stamp(s.at), s.employeeName, s.customerName, s.priceList === "wholesale" ? t.sell.wholesale : t.sell.retail, locale === "ar" ? l.nameAr : l.nameEn, l.qty, exMajor(l.unitPrice), l.discountBp / 100, exMajor(l.lineTotal), s.voided ? t.sales.voided : ""]),
+        s.lines.map((l) => [s.number, stamp(s.at), s.employeeName, s.customerName, lists.nameOf(s.priceList), locale === "ar" ? l.nameAr : l.nameEn, l.qty, exMajor(l.unitPrice), l.discountBp / 100, exMajor(l.lineTotal), s.voided ? t.sales.voided : ""]),
       ),
     ];
   };
@@ -69,10 +71,10 @@ export function SalesPage() {
       header: t.cols.status,
       cell: (s) => {
         const st = status(s);
-        if (!st.label && s.priceList !== "wholesale" && s.creditAmount === 0) return <span className="text-ink-3">—</span>;
+        if (!st.label && s.priceList === "retail" && s.creditAmount === 0) return <span className="text-ink-3">—</span>;
         return (
           <span className="inline-flex flex-wrap justify-end gap-1 @3xl:justify-start">
-            {s.priceList === "wholesale" && <Badge tone="warn">{t.sell.wholesale}</Badge>}
+            {s.priceList !== "retail" && <Badge tone="warn">{lists.nameOf(s.priceList)}</Badge>}
             {s.creditAmount > 0 && <Badge tone="brand">{t.cols.onCredit}</Badge>}
             {st.label && <Badge tone={st.tone}>{t.sales[st.label]}</Badge>}
           </span>

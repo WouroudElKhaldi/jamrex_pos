@@ -15,6 +15,7 @@ import { Button, Field, Input } from "@/ui/controls";
 import { Alert, Badge, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { DataTable, FilterBar, useServerList, type Column, type Filter } from "@/ui/table";
 import { A4Document } from "./A4Document";
+import { usePriceLists } from "@/lib/priceLists";
 
 export function InvoicesPage() {
   const { t, dateTime } = useI18n();
@@ -63,6 +64,7 @@ export function InvoicesPage() {
 export function InvoicePage() {
   const { id = "" } = useParams();
   const { t, dateTime } = useI18n();
+  const lists = usePriceLists();
   const { docNo } = useDocuments();
   const money = useMoney();
   const invoice = useQuery({ queryKey: ["invoices", "detail", id], queryFn: () => api.get<InvoiceDetailDto>(`/invoices/${id}`) });
@@ -95,7 +97,7 @@ export function InvoicePage() {
           { k: t.exporting.date, v: dateTime(i.at) },
           { k: t.invoices.saleNo, v: <bdi>#{docNo("sale", i.saleNumber)}</bdi> },
           { k: t.invoices.saleDate, v: dateTime(s.at) },
-          ...(s.priceList === "wholesale" ? [{ k: t.sell.priceList, v: t.sell.wholesale }] : []),
+          ...(s.priceList !== "retail" ? [{ k: t.sell.priceList, v: lists.nameOf(s.priceList) }] : []),
           ...(s.creditAmount > 0 ? [{ k: t.customers.onAccount, v: <MoneyCell n={s.creditAmount} /> }] : []),
         ]}
         party={{ title: t.invoices.billTo, rows: [i.customerName, i.customerAddress, i.customerPhone, i.customerTaxNumber && `${t.invoices.taxNumber}: ${i.customerTaxNumber}`] }}

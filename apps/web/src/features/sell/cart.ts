@@ -1,9 +1,20 @@
 import { useCallback, useMemo, useState } from "react";
-import { asBase, priceCart, type CurrencyDto, type ItemDto, type PackDto, type PriceListKey, type PricedCart, type PricedCurrency } from "@pos/shared";
+import { asBase, listPrice, priceCart, type PriceRulesDto, type CurrencyDto, type ItemDto, type PackDto, type PriceListKey, type PricedCart, type PricedCurrency } from "@pos/shared";
 
-/** The price of a pack on a list: wholesale falls back to retail when the pack has no wholesale price. */
-export const priceOf = (pack: Pick<PackDto, "price" | "wholesalePrice">, list: PriceListKey): number | null =>
-  list === "wholesale" ? (pack.wholesalePrice ?? pack.price) : pack.price;
+/** Every list's discount and own prices, loaded at the till (`usePriceRules`). */
+const rules = new Map<string, PriceRulesDto>();
+export function setPriceRules(all: PriceRulesDto[]) {
+  rules.clear();
+  for (const r of all) rules.set(r.id, r);
+}
+
+/** The price of a pack on a list: the list's own price for it, else retail less the list's discount. */
+export const priceOf = (pack: Pick<PackDto, "id" | "price" | "wholesalePrice">, list: PriceListKey): number | null => {
+  if (list === "retail") return pack.price;
+  const rule = rules.get(list);
+  const own = list === "wholesale" ? pack.wholesalePrice : rule?.prices[pack.id];
+  return listPrice(pack.price, own, rule?.discountBp ?? 0);
+};
 
 export interface CartLine {
   packId: string;
@@ -13,7 +24,7 @@ export interface CartLine {
   packAr: string;
   packEn: string;
   qtyBase: number;
-  /** the price in use (retail or wholesale, as the cart is set) */
+  /** the price in use, on the cart's price list */
   unitPrice: number;
   retailPrice: number;
   wholesalePrice: number | null;
@@ -27,7 +38,7 @@ export interface Cart {
   /** optional, typed by the cashier: names a held sale and is printed on the receipt */
   customerName: string;
   setCustomerName(name: string): void;
-  /** retail (the shop's prices) or wholesale (a distributor selling to shops); stays set between sales */
+  /** retail, wholesale or a list the shop added; stays set between sales */
   priceList: PriceListKey;
   setPriceList(list: PriceListKey): void;
   priced: PricedCart;
@@ -69,7 +80,7 @@ export function useCart(): Cart {
   const [quoteId, setQuoteId] = useState<string | null>(null);
   const setPriceList = useCallback((list: PriceListKey) => {
     setList(list);
-    setLines((ls) => ls.map((l) => ({ ...l, unitPrice: list === "wholesale" ? (l.wholesalePrice ?? l.retailPrice) : l.retailPrice })));
+    setLines((ls) => ls.map((l) => ({ ...l, unitPrice: priceOf({ id: l.packId, price: l.retailPrice, wholesalePrice: l.wholesalePrice }, list) ?? l.retailPrice })));
   }, []);
   const priced = useMemo(() => priceCart(lines, discountBp), [lines, discountBp]);
 

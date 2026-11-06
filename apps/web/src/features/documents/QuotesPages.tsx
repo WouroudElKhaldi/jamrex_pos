@@ -15,6 +15,7 @@ import { Button } from "@/ui/controls";
 import { Alert, Badge, PageHeader, Sheet, Spinner } from "@/ui/layout";
 import { DataTable, FilterBar, useServerList, type Column, type Filter } from "@/ui/table";
 import { A4Document } from "./A4Document";
+import { usePriceLists } from "@/lib/priceLists";
 
 const TONE: Record<QuoteStatus, "brand" | "warn" | "neutral" | "danger"> = { OPEN: "brand", EXPIRED: "warn", ACCEPTED: "neutral", CANCELLED: "danger" };
 
@@ -66,6 +67,7 @@ export function QuotesPage() {
 export function QuotePage() {
   const { id = "" } = useParams();
   const { t, dateTime, day } = useI18n();
+  const lists = usePriceLists();
   const { can } = useSession();
   const { docNo } = useDocuments();
   const navigate = useNavigate();
@@ -102,7 +104,7 @@ export function QuotePage() {
         meta={[
           { k: t.exporting.date, v: dateTime(q.at) },
           { k: t.quotes.validUntil, v: day(q.validUntil) },
-          ...(q.priceList === "wholesale" ? [{ k: t.sell.priceList, v: t.sell.wholesale }] : []),
+          ...(q.priceList !== "retail" ? [{ k: t.sell.priceList, v: lists.nameOf(q.priceList) }] : []),
           { k: t.exporting.by, v: q.actorName },
         ]}
         party={q.customerName ? { title: t.quotes.forCustomer, rows: [q.customerName] } : null}

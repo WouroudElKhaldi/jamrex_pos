@@ -10,14 +10,15 @@ import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { fetchAllPages, useMajor } from "@/ui/export";
-import { Button, Field, Input, Switch } from "@/ui/controls";
+import { Button, Field, Input, Select, Switch } from "@/ui/controls";
 import { Alert, Badge, PageHeader, Sheet } from "@/ui/layout";
 import { DataTable, FilterBar, useServerList, type Column, type Filter } from "@/ui/table";
 import { useToast } from "@/ui/toast";
+import { usePriceLists } from "@/lib/priceLists";
 
 type Draft = Omit<CustomerInput, "creditLimit"> & { id?: string; limitText: string };
 
-export const blankCustomer = (): Draft => ({ name: "", phone: "", address: "", taxNumber: "", notes: "", active: true, limitText: "" });
+export const blankCustomer = (): Draft => ({ name: "", phone: "", address: "", taxNumber: "", notes: "", priceListId: null, active: true, limitText: "" });
 
 /** The same screen serves the back office and the phone app; links stay inside whichever one is open. */
 export const useCustomerBase = () => (useLocation().pathname.startsWith("/app") ? "/app/customers" : "/customers");
@@ -71,12 +72,13 @@ export function CustomersPage() {
 }
 
 export function CustomerEditor({ draft, onClose }: { draft: Draft; onClose(): void }) {
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
   const { can } = useSession();
   const err = useErrorText();
   const money = useMoney();
   const toast = useToast();
   const qc = useQueryClient();
+  const lists = usePriceLists();
   const [d, setD] = useState<Draft>(draft);
   const creditLimit = d.limitText.trim() === "" ? 0 : money.parse(d.limitText);
   const save = useMutation({
@@ -116,6 +118,17 @@ export function CustomerEditor({ draft, onClose }: { draft: Draft; onClose(): vo
         {can("customers.credit_limit") && (
           <Field label={t.customers.creditLimit} hint={t.customers.creditLimitHint} error={err.field(save.error, "creditLimit")}>
             {(p) => <Input {...p} value={d.limitText} onChange={(e) => setD({ ...d, limitText: e.target.value })} dir="ltr" inputMode="decimal" />}
+          </Field>
+        )}
+        {lists.active.length > 1 && (
+          <Field label={t.customers.priceList} hint={t.customers.priceListHint} error={err.field(save.error, "priceListId")}>
+            {(p) => (
+              <Select {...p} value={d.priceListId ?? ""} onChange={(e) => setD({ ...d, priceListId: e.target.value || null })}>
+                {lists.active.map((l) => (
+                  <option key={l.id} value={l.isRetail ? "" : l.id}>{pick(l)}</option>
+                ))}
+              </Select>
+            )}
           </Field>
         )}
         <Field label={t.customers.notes} error={err.field(save.error, "notes")}>
