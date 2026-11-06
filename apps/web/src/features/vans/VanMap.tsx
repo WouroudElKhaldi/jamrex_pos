@@ -18,6 +18,9 @@ export function useLeafletMap(): { ref: React.RefObject<HTMLDivElement | null>; 
     const m = L.map(ref.current, { center: HOME, zoom: 11, zoomControl: true, attributionControl: true });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
+      // OSM refuses tile requests with no Referer, and the app's own policy (same-origin) sends none.
+      // Only the tiles get this looser rule: OSM sees our origin, never the page path.
+      referrerPolicy: "strict-origin-when-cross-origin",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
     }).addTo(m);
     m.attributionControl.setPrefix(false);
