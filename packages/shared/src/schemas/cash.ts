@@ -113,3 +113,46 @@ export type ReportPeriod = z.infer<typeof reportPeriod>;
 
 /** Places that hold physical cash and are counted; the others are payment sources only. */
 export const COUNTED_PLACES = ["DRAWER", "SAFE"] as const;
+
+// ───────────── income, places, statements ─────────────
+
+export const incomeCategoryInput = z.object({
+  nameAr: text(60),
+  nameEn: text(60),
+  sortOrder: z.number().int().min(0).max(10_000).default(0),
+  active: z.boolean().default(true),
+});
+export type IncomeCategoryInput = z.infer<typeof incomeCategoryInput>;
+
+export const incomeInput = z.object({
+  categoryId: id,
+  currency: currencyCode,
+  amount: positiveCash,
+  /** where the money went; omitted = the drawer of my open shift */
+  cashPlaceId: id.optional(),
+  /** who paid us */
+  payer: optionalText(120),
+  /** the day it was received (bank, wallet or owner money may be recorded later); default today */
+  receivedOn: isoDay.optional(),
+  note: optionalText(300),
+});
+export type IncomeInput = z.infer<typeof incomeInput>;
+
+const period = { from: isoDay.optional(), to: isoDay.optional() };
+
+export const incomeQuery = z.object({ ...period, categoryId: id.optional(), cashPlaceId: id.optional() });
+export type IncomeQuery = z.infer<typeof incomeQuery>;
+
+export const cashTransfersQuery = z.object(period);
+export type CashTransfersQuery = z.infer<typeof cashTransfersQuery>;
+
+export const CASH_PLACE_KINDS = ["DRAWER", "SAFE", "HEAD_OFFICE", "BANK", "WALLET", "OWNER"] as const;
+export const cashPlaceInput = z.object({ kind: z.enum(CASH_PLACE_KINDS), nameAr: text(60), nameEn: text(60), active: z.boolean().default(true) });
+export type CashPlaceInput = z.infer<typeof cashPlaceInput>;
+
+/** What a place held before the system started. Only once per place and currency, before any movement. */
+export const openingBalanceInput = z.object({ currency: currencyCode, amount: cashAmount, note: optionalText(300) });
+export type OpeningBalanceInput = z.infer<typeof openingBalanceInput>;
+
+export const statementQuery = z.object({ ...period, currency: currencyCode });
+export type StatementQuery = z.infer<typeof statementQuery>;

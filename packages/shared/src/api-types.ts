@@ -477,3 +477,51 @@ export interface StockMovementDto {
   refId: string | null;
   actorName: string;
 }
+
+// ───────────── Income, transfers, statements ─────────────
+
+export interface IncomeCategoryDto {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface IncomeDto {
+  id: string;
+  number: number;
+  categoryId: string | null;
+  currency: string;
+  amount: number;
+  cashPlaceId: string;
+  payer: string;
+  receivedAt: string;
+  note: string;
+  actorName: string;
+  at: string;
+}
+
+export interface CashTransferDto {
+  groupId: string;
+  at: string;
+  currency: string;
+  amount: number;
+  fromPlaceId: string;
+  toPlaceId: string;
+  note: string;
+  actorName: string;
+}
+
+export interface CashStatementDto {
+  placeId: string;
+  currency: string;
+  /** balance just before the period starts */
+  opening: number;
+  closing: number;
+  moneyIn: number;
+  moneyOut: number;
+  rows: { id: string; at: string; kind: string; amount: number; balance: number; note: string; actorName: string; refType: string | null; refId: string | null }[];
+  /** true when the period had more movements than were returned (oldest ones are cut) */
+  truncated: boolean;
+}
