@@ -4,8 +4,14 @@ import path from "node:path";
 import { Body, Controller, Get, Inject, Param, Post, Put } from "@nestjs/common";
 import {
   barcode,
+  attributeInput,
   cartonsInput,
   categoryInput,
+  lookupInput,
+  type AttributeDto,
+  type AttributeInput,
+  type LookupDto,
+  type LookupInput,
   itemInput,
   itemQuery,
   type CartonsInput,
@@ -27,12 +33,14 @@ import { PHOTO_MAX_BYTES, sniffPhoto } from "./photo";
 import { RequirePermission } from "../auth/decorators";
 import { CategoriesService } from "./categories.service";
 import { ItemsService } from "./items.service";
+import { LookupsService } from "./lookups.service";
 
 @Controller()
 export class CatalogueController {
   constructor(
     private readonly categories: CategoriesService,
     private readonly items: ItemsService,
+    private readonly lookups: LookupsService,
     private readonly db: PrismaService,
     private readonly audit: AuditService,
     @Inject(ENV) private readonly env: Env,
@@ -59,6 +67,61 @@ export class CatalogueController {
     const url = `/api/media/${rel}`;
     await this.db.write((tx) => this.audit.record(tx, { action: "item.photo_upload", entity: "item", summary: url }));
     return { url };
+  }
+
+  // ── Brands, units, attributes ──
+  @RequirePermission("items.view")
+  @Get("brands")
+  listBrands(): Promise<LookupDto[]> {
+    return this.lookups.list("brand");
+  }
+
+  @RequirePermission("items.edit")
+  @Post("brands")
+  createBrand(@ZBody(lookupInput) input: LookupInput): Promise<LookupDto> {
+    return this.lookups.create("brand", input);
+  }
+
+  @RequirePermission("items.edit")
+  @Put("brands/:id")
+  updateBrand(@IdParam() id: string, @ZBody(lookupInput) input: LookupInput): Promise<LookupDto> {
+    return this.lookups.update("brand", id, input);
+  }
+
+  @RequirePermission("items.view")
+  @Get("units")
+  listUnits(): Promise<LookupDto[]> {
+    return this.lookups.list("unit");
+  }
+
+  @RequirePermission("items.edit")
+  @Post("units")
+  createUnit(@ZBody(lookupInput) input: LookupInput): Promise<LookupDto> {
+    return this.lookups.create("unit", input);
+  }
+
+  @RequirePermission("items.edit")
+  @Put("units/:id")
+  updateUnit(@IdParam() id: string, @ZBody(lookupInput) input: LookupInput): Promise<LookupDto> {
+    return this.lookups.update("unit", id, input);
+  }
+
+  @RequirePermission("items.view")
+  @Get("attributes")
+  listAttributes(): Promise<AttributeDto[]> {
+    return this.lookups.attributes();
+  }
+
+  @RequirePermission("items.edit")
+  @Post("attributes")
+  createAttribute(@ZBody(attributeInput) input: AttributeInput): Promise<AttributeDto> {
+    return this.lookups.createAttribute(input);
+  }
+
+  @RequirePermission("items.edit")
+  @Put("attributes/:id")
+  updateAttribute(@IdParam() id: string, @ZBody(attributeInput) input: AttributeInput): Promise<AttributeDto> {
+    return this.lookups.updateAttribute(id, input);
   }
 
   // ── Categories ──

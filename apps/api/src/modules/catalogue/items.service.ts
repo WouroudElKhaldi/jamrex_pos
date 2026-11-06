@@ -7,7 +7,7 @@ import { AppError } from "../../core/http/app-error";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
-import { CatalogueRepo, RETAIL_LIST, WHOLESALE_LIST, itemInclude, searchTextFor, type ItemRow } from "./catalogue.repo";
+import { CatalogueRepo, RETAIL_LIST, WHOLESALE_LIST, categoryFamily, itemInclude, searchTextFor, type ItemRow } from "./catalogue.repo";
 
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0/O, 1/I: easy to read off a label
 
@@ -30,7 +30,7 @@ export class ItemsService {
     const tokens = q.q ? normalizeSearch(q.q).split(" ").filter(Boolean).slice(0, 8) : [];
     const where: Prisma.ItemWhereInput = {
       ...(q.active === "all" ? {} : { active: q.active === "true" }),
-      ...(q.categoryId ? { categoryId: q.categoryId } : {}),
+      ...(q.categoryId ? { categoryId: { in: await categoryFamily(this.db, q.categoryId) } } : {}),
       ...(tokens.length ? { AND: tokens.map((t) => ({ searchText: { contains: t } })) } : {}),
     };
     const rows = await this.db.item.findMany({
@@ -122,6 +122,7 @@ export class ItemsService {
     const actor = RequestContextStore.get().actor!;
     const id = await this.db.write(async (tx) => {
       await this.assertCategory(tx, input.categoryId);
+      await this.assertDetails(tx, input);
       const barcodes = input.packs.flatMap((p) => p.barcodes);
       await this.assertBarcodesFree(tx, barcodes);
       const code = input.code || (await this.newCode(tx));
@@ -135,6 +136,9 @@ export class ItemsService {
           variantAr: input.variantAr,
           variantEn: input.variantEn,
           categoryId: input.categoryId,
+          brandId: input.brandId,
+          unitId: input.unitId,
+          attributes: { create: input.attributeValueIds.map((valueId) => ({ valueId })) },
           imageUrl: input.imageUrl,
           active: input.active,
           trackStock: input.trackStock,
@@ -170,6 +174,7 @@ export class ItemsService {
 
     await this.db.write(async (tx) => {
       await this.assertCategory(tx, input.categoryId);
+      await this.assertDetails(tx, input);
       const barcodes = input.packs.flatMap((p) => p.barcodes);
       await this.assertBarcodesFree(tx, barcodes, id);
       const known = new Map(before.packs.map((p) => [p.id, p]));
@@ -188,6 +193,9 @@ export class ItemsService {
           variantAr: input.variantAr,
           variantEn: input.variantEn,
           categoryId: input.categoryId,
+          brandId: input.brandId,
+          unitId: input.unitId,
+          attributes: { deleteMany: {}, create: input.attributeValueIds.map((valueId) => ({ valueId })) },
           imageUrl: input.imageUrl,
           active: input.active,
           trackStock: input.trackStock,
@@ -261,6 +269,13 @@ export class ItemsService {
       });
       return { added, updated };
     });
+  }
+
+  private async assertDetails(tx: Tx, input: Pick<ItemInputParsed, "brandId" | "unitId" | "attributeValueIds">): Promise<void> {
+    if (input.brandId && !(await tx.brand.findUnique({ where: { id: input.brandId } }))) throw new AppError("validation_failed", { brandId: ["unknown_brand"] });
+    if (input.unitId && !(await tx.unit.findUnique({ where: { id: input.unitId } }))) throw new AppError("validation_failed", { unitId: ["unknown_unit"] });
+    const ids = [...new Set(input.attributeValueIds)];
+    if ((await tx.attributeValue.count({ where: { id: { in: ids } } })) !== ids.length) throw new AppError("validation_failed", { attributeValueIds: ["unknown_value"] });
   }
 
   private async assertCategory(tx: Tx, categoryId: string | null): Promise<void> {

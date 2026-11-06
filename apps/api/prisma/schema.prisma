@@ -244,10 +244,73 @@ model Category {
   active    Boolean  @default(true)
   /// stable key from an import source, e.g. "miniyeh:category:<id>"
   sourceKey String?  @unique
+  /// null = top level; a sub-category sits under exactly one top-level category
+  parentId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parent   Category?  @relation("subCategories", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("subCategories")
+  items    Item[]
+
+  @@index([parentId])
+}
+
+model Brand {
+  id        String   @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  active    Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   items Item[]
+}
+
+model Unit {
+  id        String   @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items Item[]
+}
+
+/// e.g. "Material" with values Plastic, Glass. Size and scent stay on the item, where selling uses them.
+model Attribute {
+  id        String   @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  values AttributeValue[]
+}
+
+model AttributeValue {
+  id          String @id @default(cuid())
+  attributeId String
+  nameAr      String
+  nameEn      String
+
+  attribute Attribute            @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  items     ItemAttributeValue[]
+
+  @@index([attributeId])
+}
+
+model ItemAttributeValue {
+  itemId  String
+  valueId String
+
+  item  Item           @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  value AttributeValue @relation(fields: [valueId], references: [id], onDelete: Restrict)
+
+  @@id([itemId, valueId])
+  @@index([valueId])
 }
 
 enum BundleMode {
@@ -271,6 +334,8 @@ model Item {
   variantAr     String      @default("")
   variantEn     String      @default("")
   categoryId    String?
+  brandId       String?
+  unitId        String?
   imageUrl      String?
   active        Boolean     @default(true)
   trackStock    Boolean     @default(true)
@@ -287,12 +352,16 @@ model Item {
   updatedAt     DateTime    @updatedAt
 
   category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brand       Brand?       @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  unit        Unit?        @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  attributes  ItemAttributeValue[]
   packs       Pack[]
   bundleParts BundlePart[] @relation("bundle")
   partOf      BundlePart[] @relation("part")
   costs       CostChange[]
 
   @@index([categoryId])
+  @@index([brandId])
   @@index([active])
 }
 

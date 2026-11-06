@@ -3,6 +3,7 @@ import type { DayReportDto, ItemSalesReportDto, ItemSalesRowDto, ReportRangeQuer
 import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService } from "../../core/prisma/prisma.service";
+import { categoryFamily } from "../catalogue/catalogue.repo";
 import { dayAfter, dayStart } from "../cash/cash.service";
 
 /** Hour of the day in the store's time zone. */
@@ -150,6 +151,7 @@ export class ReportsService {
   async items(q: ReportRangeQuery): Promise<ItemSalesReportDto> {
     const branchId = this.branch();
     const showsMargin = !!RequestContextStore.get().permissions?.["reports.margin"];
+    const family = q.categoryId ? await categoryFamily(this.db, q.categoryId) : null;
     const range = { gte: dayStart(q.from), lt: dayAfter(q.to) };
     const sales = await this.db.sale.findMany({ where: { branchId, at: range, voids: { none: {} } }, select: { id: true, lines: true } });
     const returns = await this.db.saleReturn.findMany({ where: { branchId, at: range }, select: { lines: true } });
@@ -200,7 +202,7 @@ export class ReportsService {
         net: r.sales - r.returns,
         ...(showsMargin ? { costMilli, missingCost } : {}),
       }))
-      .filter((r) => !q.categoryId || r.categoryId === q.categoryId)
+      .filter((r) => !family || (r.categoryId !== null && family.includes(r.categoryId)))
       .sort((a, b) => b.net - a.net);
 
     const sum = (k: "qtySold" | "qtyReturned" | "sales" | "returns" | "net") => rows.reduce((n, r) => n + r[k], 0);
@@ -240,7 +242,7 @@ export class ReportsService {
       else r.adjusted += n;
     }
     const items = await this.db.item.findMany({
-      where: { id: { in: [...acc.keys()] }, ...(q.categoryId ? { categoryId: q.categoryId } : {}) },
+      where: { id: { in: [...acc.keys()] }, ...(q.categoryId ? { categoryId: { in: await categoryFamily(this.db, q.categoryId) } } : {}) },
       select: { id: true, code: true, nameAr: true, nameEn: true, sizeAr: true, sizeEn: true, variantAr: true, variantEn: true },
       orderBy: { nameEn: "asc" },
     });

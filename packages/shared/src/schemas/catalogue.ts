@@ -17,8 +17,22 @@ export const categoryInput = z.object({
   nameEn: text(60),
   sortOrder: z.number().int().min(0).max(10_000).default(0),
   active: z.boolean().default(true),
+  /** null = top level */
+  parentId: id.nullable().default(null),
 });
 export type CategoryInput = z.infer<typeof categoryInput>;
+
+/** A brand or a unit. */
+export const lookupInput = z.object({ nameAr: text(60), nameEn: text(60), active: z.boolean().default(true) });
+export type LookupInput = z.infer<typeof lookupInput>;
+
+export const attributeInput = z.object({
+  nameAr: text(60),
+  nameEn: text(60),
+  active: z.boolean().default(true),
+  values: z.array(z.object({ id: id.optional(), nameAr: text(60), nameEn: text(60) })).min(1).max(100),
+});
+export type AttributeInput = z.infer<typeof attributeInput>;
 
 export const packInput = z.object({
   id: id.optional(),
@@ -54,6 +68,9 @@ export const itemInput = z
     variantAr: optionalText(60),
     variantEn: optionalText(60),
     categoryId: id.nullable(),
+    brandId: id.nullable().default(null),
+    unitId: id.nullable().default(null),
+    attributeValueIds: z.array(id).max(30).default([]),
     imageUrl: imageUrl.default(null),
     active: z.boolean().default(true),
     trackStock: z.boolean().default(true),

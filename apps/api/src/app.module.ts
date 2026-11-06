@@ -25,6 +25,7 @@ import { CatalogueController } from "./modules/catalogue/catalogue.controller";
 import { CatalogueRepo } from "./modules/catalogue/catalogue.repo";
 import { CategoriesService } from "./modules/catalogue/categories.service";
 import { ItemsService } from "./modules/catalogue/items.service";
+import { LookupsService } from "./modules/catalogue/lookups.service";
 import { RatesController } from "./modules/rates/rates.controller";
 import { RatesService } from "./modules/rates/rates.service";
 import { StockController } from "./modules/stock/stock.controller";
@@ -70,6 +71,7 @@ import { PushService } from "./modules/push/push.service";
     CatalogueRepo,
     CategoriesService,
     ItemsService,
+    LookupsService,
     RatesService,
     StockLedger,
     StockService,

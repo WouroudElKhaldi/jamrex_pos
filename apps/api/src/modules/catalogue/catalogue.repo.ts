@@ -6,8 +6,14 @@ import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 export const RETAIL_LIST = "retail";
 export const WHOLESALE_LIST = "wholesale";
 
-export type ItemRow = Item & { packs: (Pack & { barcodes: Barcode[] })[] };
-export const itemInclude = { packs: { include: { barcodes: true }, orderBy: { qtyBase: "asc" as const } } };
+export type ItemRow = Item & { packs: (Pack & { barcodes: Barcode[] })[]; attributes: { valueId: string }[] };
+export const itemInclude = { packs: { include: { barcodes: true }, orderBy: { qtyBase: "asc" as const } }, attributes: { select: { valueId: true } } };
+
+/** A category and its sub-categories: asking for a category means everything under it. */
+export async function categoryFamily(db: Pick<Tx, "category">, id: string): Promise<string[]> {
+  const children = await db.category.findMany({ where: { parentId: id }, select: { id: true } });
+  return [id, ...children.map((c) => c.id)];
+}
 
 /**
  * Read side of the catalogue: current prices and costs come from the newest rows of their
@@ -53,6 +59,9 @@ export class CatalogueRepo {
       variantAr: i.variantAr,
       variantEn: i.variantEn,
       categoryId: i.categoryId,
+      brandId: i.brandId,
+      unitId: i.unitId,
+      attributeValueIds: i.attributes.map((a) => a.valueId),
       imageUrl: i.imageUrl,
       active: i.active,
       trackStock: i.trackStock,

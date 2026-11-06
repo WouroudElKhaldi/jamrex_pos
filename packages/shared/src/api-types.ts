@@ -119,7 +119,25 @@ export interface CategoryDto {
   nameEn: string;
   sortOrder: number;
   active: boolean;
+  /** a top-level category counts the items of its sub-categories too */
   itemCount: number;
+  parentId: string | null;
+}
+
+export interface LookupDto {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  active: boolean;
+  itemCount: number;
+}
+
+export interface AttributeDto {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  active: boolean;
+  values: { id: string; nameAr: string; nameEn: string; itemCount: number }[];
 }
 
 export interface PackDto {
@@ -146,6 +164,9 @@ export interface ItemDto {
   variantAr: string;
   variantEn: string;
   categoryId: string | null;
+  brandId: string | null;
+  unitId: string | null;
+  attributeValueIds: string[];
   imageUrl: string | null;
   active: boolean;
   trackStock: boolean;
