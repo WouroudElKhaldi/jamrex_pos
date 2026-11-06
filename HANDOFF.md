@@ -177,7 +177,7 @@ Done since: **suppliers, quotations, invoices.**
 - **Printer.** `/settings/devices` (per device, `localStorage pos.printer`): print window (with Chrome `--kiosk-printing` it prints silently), Web Serial (USB-serial and Bluetooth Classic paired in Windows as COM), WebUSB (Windows needs WinUSB via Zadig), Web Bluetooth (BLE printers). Direct printing rasterizes the receipt's printer copy (`lib/rasterize.ts`: inline computed styles → SVG foreignObject → canvas) and sends ESC/POS `GS v 0` bands, feed + cut, drawer kick on cash sales; auto print after a sale; copies; test page. **Not tested on a real printer, and nothing since the restart was checked in the browser** (the pane lost its sign-in).
 
 1. **Done:** every menu page is built; nothing in the menu says "soon" any more.
-2. **ALL pages very responsive.** Sweep every route at 360, 768, 1024, 1920, Arabic and English, checking `scrollWidth` and looking at screenshots. Sheets, forms and the till too.
+2. **Done: screen sizes.** All 72 routes swept at 360, 768, 1024 and 1920, Arabic and English: no sideways overflow. Fixed: page grids that grew past a phone (`grid-cols-1`, `minmax(0,1fr)`), the till's four buttons now in two rows, the hourly chart on the day report (labels every 3 hours on phones). Not checked: sheets and dialogs opened one by one, and real phones.
 3. **After all pages: better design.** More active elements, better animations, smoother moves between pages and sections, smoother opening of tables, pop-ups, sheets (sidebar groups done). Keep it plain and professional (no sparkles, no glow). Respect `prefers-reduced-motion`.
 
 Then, on real devices:
