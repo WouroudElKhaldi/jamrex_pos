@@ -1,19 +1,22 @@
 /**
  * Import (or refresh) the Jamrex Miniyeh shop catalogue into this POS, from a pg_dump file.
  *
- *   npm run import:miniyeh -w @pos/api -- <path/to/jamrex.dump> [--image-base https://jamrex-miniyeh.com] [--dry-run]
+ *   npm run import:miniyeh -w @pos/api -- <path/to/jamrex.dump> [--images path/to/uploads.tar.gz] [--dry-run]
  *
  * One-way and re-runnable: the shop is only ever read (pg_restore turns the dump file into text,
  * no database is touched). Items are matched by `sourceKey`, so running it again updates names,
- * category, photo and retail price (a new price row only when it changed) and adds new variants.
+ * category, photo (with --images: copied into MEDIA_DIR) and retail price (a new price row only when it changed) and adds new variants.
  * Names corrected by hand (namesLocked) are kept. Stock and cost are never imported.
  * Needs pg_restore on PATH, or its full path in PG_RESTORE.
  */
 import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import { randomInt } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { normalizeSearch } from "@pos/shared";
-import { parseCopyDump, planCatalogue } from "./miniyeh-map";
+import { parseCopyDump, planCatalogue, readTar } from "./miniyeh-map";
 
 const RETAIL_LIST = "retail";
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -30,17 +33,38 @@ const ACTOR = "Import (Jamrex shop)";
 
 const args = process.argv.slice(2);
 const dumpPath = args.find(
-  (a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--image-base",
+  (a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--images",
 );
-const imageBase = args.includes("--image-base")
-  ? args[args.indexOf("--image-base") + 1]!
+const imagesArchive = args.includes("--images")
+  ? args[args.indexOf("--images") + 1]!
   : null;
 const dryRun = args.includes("--dry-run");
 if (!dumpPath) {
   console.error(
-    "usage: import:miniyeh <jamrex.dump> [--image-base https://…] [--dry-run]",
+    "usage: import:miniyeh <jamrex.dump> [--images uploads.tar.gz] [--dry-run]",
   );
   process.exit(1);
+}
+
+/**
+ * Read the shop's uploads archive (.tar.gz) and copy each photo an item uses into
+ * MEDIA_DIR/miniyeh/<same path>. Returns shop path → POS URL for the photos found.
+ */
+function copyPhotos(paths: string[]): Map<string, string> {
+  const found = new Map<string, string>();
+  if (!imagesArchive) return found;
+  const archive = readTar(gunzipSync(readFileSync(imagesArchive)));
+  const media = path.resolve(process.env.MEDIA_DIR || "./media", "miniyeh");
+  for (const p of new Set(paths)) {
+    // shop paths are plain "2026/09/ab12.webp"; anything else is skipped
+    if (!/^[\w-]+(\/[\w-]+)*\.(webp|jpe?g|png)$/i.test(p)) continue;
+    const bytes = archive.get(p);
+    if (!bytes) continue;
+    mkdirSync(path.dirname(path.join(media, p)), { recursive: true });
+    writeFileSync(path.join(media, p), bytes);
+    found.set(p, `/api/media/miniyeh/${p}`);
+  }
+  return found;
 }
 
 const sql = execFileSync(
@@ -48,11 +72,16 @@ const sql = execFileSync(
   ["-a", ...TABLES.flatMap((t) => ["-t", t]), "-f", "-", dumpPath],
   { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
 );
-const plan = planCatalogue(parseCopyDump(sql), imageBase);
+const plan = planCatalogue(parseCopyDump(sql));
 console.log(
   `dump: ${plan.categories.length} categories, ${plan.items.length} variants`,
 );
 if (dryRun) process.exit(0);
+const photos = copyPhotos(
+  plan.items.flatMap((i) => (i.imagePath ? [i.imagePath] : [])),
+);
+if (imagesArchive) console.log(`photos copied: ${photos.size}`);
+const photoOf = (p: string | null) => (p ? (photos.get(p) ?? null) : null);
 
 async function main(): Promise<void> {
   const db = new PrismaClient();
@@ -133,7 +162,7 @@ async function main(): Promise<void> {
               ...names,
               code,
               categoryId,
-              imageUrl: it.imageUrl,
+              imageUrl: photoOf(it.imagePath),
               active: it.active,
               sourceKey: it.sourceKey,
               searchText: normalizeSearch(
@@ -178,7 +207,7 @@ async function main(): Promise<void> {
             variantAr: names.variantAr,
             variantEn: names.variantEn,
             categoryId,
-            imageUrl: it.imageUrl ?? existing.imageUrl,
+            imageUrl: photoOf(it.imagePath) ?? existing.imageUrl,
             active: it.active,
             searchText: normalizeSearch(
               [
