@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import type { Item, Location, Pack, StockForm } from "@prisma/client";
+import type { Item, Location, Pack, Prisma, StockForm } from "@prisma/client";
 import {
   movingAverageCost,
   normalizeSearch,
@@ -9,7 +9,7 @@ import {
   type CountLineInput,
   type GoodsReceiptDto,
   type MovementsQuery,
-  type StockMovementDto,
+  type MovementsPageDto,
   type OpenCartonInput,
   type Page,
   type ReceiveInput,
@@ -28,7 +28,7 @@ import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { PushService } from "../push/push.service";
-import { CatalogueRepo } from "../catalogue/catalogue.repo";
+import { CatalogueRepo, categoryFamily } from "../catalogue/catalogue.repo";
 import { StockLedger } from "./stock.ledger";
 import { dayAfter, dayStart } from "../cash/cash.service";
 
@@ -114,12 +114,16 @@ export class StockService {
     const tokens = q.q ? normalizeSearch(q.q).split(" ").filter(Boolean).slice(0, 8) : [];
 
     // alert filters need every tracked item scored; plain browsing pages through items
-    const items = await this.db.item.findMany({
-      where: { active: true, trackStock: true, ...(tokens.length ? { AND: tokens.map((t) => ({ searchText: { contains: t } })) } : {}) },
-      include: { packs: true },
-      orderBy: [{ nameEn: "asc" }, { id: "asc" }],
-      ...(q.alert ? { take: 5000 } : { take: q.limit + 1, ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}) }),
-    });
+    const where: Prisma.ItemWhereInput = {
+      active: true,
+      trackStock: true,
+      ...(tokens.length ? { AND: tokens.map((t) => ({ searchText: { contains: t } })) } : {}),
+      ...(q.categoryId ? { categoryId: { in: await categoryFamily(this.db, q.categoryId) } } : {}),
+      ...(q.brandId ? { brandId: q.brandId } : {}),
+    };
+    const scored = !!q.alert || q.qtyMin !== undefined || q.qtyMax !== undefined;
+    const paging = scored ? {} : q.page ? { skip: (q.page - 1) * q.limit, take: q.limit } : { take: q.limit + 1, ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}) };
+    const items = await this.db.item.findMany({ where, include: { packs: true }, orderBy: [{ nameEn: "asc" }, { id: "asc" }], ...paging });
 
     const sums = await this.ledger.levels(this.db, items.map((i) => i.id), locIds);
     const rows: StockLevelDto[] = items.map((i) => {
@@ -136,10 +140,12 @@ export class StockService {
       return { item: toRef(i), locations: at, total, alert };
     });
 
-    if (q.alert) {
-      const filtered = rows.filter((r) => r.alert === q.alert);
-      return { items: filtered.slice(0, q.limit), nextCursor: null };
+    if (scored) {
+      const filtered = rows.filter((r) => (!q.alert || r.alert === q.alert) && r.total >= (q.qtyMin ?? -Infinity) && r.total <= (q.qtyMax ?? Infinity));
+      const start = ((q.page ?? 1) - 1) * q.limit;
+      return { items: filtered.slice(start, start + q.limit), nextCursor: null, total: filtered.length };
     }
+    if (q.page) return { items: rows, nextCursor: null, total: await this.db.item.count({ where }) };
     const page = rows.slice(0, q.limit);
     return { items: page, nextCursor: rows.length > q.limit ? page[page.length - 1]!.item.id : null };
   }
@@ -163,23 +169,43 @@ export class StockService {
   }
 
   /** Movements of the branch, newest first, with item names: for the adjustments, transfers and damaged lists. */
-  async movements(q: MovementsQuery): Promise<StockMovementDto[]> {
+  async movements(q: MovementsQuery): Promise<MovementsPageDto> {
     const { branchId } = this.ctx();
-    const rows = await this.db.stockMove.findMany({
-      where: {
-        branchId,
-        ...(q.kind ? { kind: q.kind } : {}),
-        ...(q.reason ? { reason: q.reason } : {}),
-        ...(q.itemId ? { itemId: q.itemId } : {}),
-        ...(q.from || q.to ? { at: { ...(q.from ? { gte: dayStart(q.from) } : {}), ...(q.to ? { lt: dayAfter(q.to) } : {}) } } : {}),
-      },
-      orderBy: { id: "desc" },
-      take: q.limit,
-    });
+    const tokens = q.item ? normalizeSearch(q.item).split(" ").filter(Boolean).slice(0, 8) : [];
+    const matching = tokens.length ? (await this.db.item.findMany({ where: { AND: tokens.map((t) => ({ searchText: { contains: t } })) }, select: { id: true } })).map((i) => i.id) : null;
+    const where: Prisma.StockMoveWhereInput = {
+      branchId,
+      ...(q.kind ? { kind: q.kind } : {}),
+      ...(q.reason ? { reason: q.reason } : {}),
+      ...(q.itemId ? { itemId: q.itemId } : matching ? { itemId: { in: matching } } : {}),
+      ...(q.locationId ? { locationId: q.locationId } : {}),
+      ...(q.actor ? { actorName: { contains: q.actor, mode: "insensitive" } } : {}),
+      ...(q.note ? { note: { contains: q.note, mode: "insensitive" } } : {}),
+      ...(q.qtyMin !== undefined || q.qtyMax !== undefined ? { qtyBase: { gte: q.qtyMin, lte: q.qtyMax } } : {}),
+      ...(q.from || q.to ? { at: { ...(q.from ? { gte: dayStart(q.from) } : {}), ...(q.to ? { lt: dayAfter(q.to) } : {}) } } : {}),
+    };
+    const [rows, all] = await Promise.all([
+      this.db.stockMove.findMany({ where, orderBy: { id: "desc" }, skip: (q.page - 1) * q.limit, take: q.limit }),
+      this.db.stockMove.findMany({ where, select: { qtyBase: true, unitCostMilli: true } }),
+    ]);
+    let unitsIn = 0, unitsOut = 0, lossMilli = 0;
+    for (const m of all) {
+      if (m.qtyBase > 0) unitsIn += m.qtyBase;
+      else {
+        unitsOut -= m.qtyBase;
+        lossMilli += -m.qtyBase * (m.unitCostMilli ?? 0);
+      }
+    }
     const items = new Map(
       (await this.db.item.findMany({ where: { id: { in: [...new Set(rows.map((m) => m.itemId))] } }, select: { id: true, code: true, nameAr: true, nameEn: true, sizeAr: true, sizeEn: true, variantAr: true, variantEn: true } })).map((i) => [i.id, i]),
     );
-    return rows.map((m) => ({
+    return {
+      nextCursor: null,
+      total: all.length,
+      unitsIn,
+      unitsOut,
+      lossMilli,
+      items: rows.map((m) => ({
       id: m.id.toString(),
       at: m.at.toISOString(),
       kind: m.kind,
@@ -194,7 +220,8 @@ export class StockService {
       refType: m.refType,
       refId: m.refId,
       actorName: m.actorName,
-    }));
+    })),
+    };
   }
 
   // ───────────── goods received ─────────────

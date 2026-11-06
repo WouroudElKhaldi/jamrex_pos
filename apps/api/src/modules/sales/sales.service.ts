@@ -14,6 +14,7 @@ import {
   type MyStockDto,
   type PriceListKey,
   type HoldInput,
+  type Page,
   type PricedCurrency,
   type SaleDto,
   type SaleInput,
@@ -24,6 +25,7 @@ import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { nextNumber } from "../../core/numbering";
 import { currentTaxBp } from "../settings/settings.service";
+import { fullyReturnedSales } from "./returns.service";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
@@ -110,7 +112,18 @@ export class SalesService {
       roundingMilli: s.roundingMilli,
       approvedBy: s.approvedBy,
       voided: v ? { reason: v.reason, actorName: v.actorName, at: v.at.toISOString() } : null,
-      returns: returns.map((r) => ({ id: r.id, number: r.number, total: r.total, at: r.at.toISOString() })),
+      returns: returns.map((r) => ({
+        id: r.id,
+        number: r.number,
+        total: r.total,
+        at: r.at.toISOString(),
+        employeeName: r.employeeName,
+        reason: r.reason,
+        lines: r.lines.map((l) => {
+          const sold = s.lines.find((x) => x.id === l.saleLineId);
+          return { saleLineId: l.saleLineId, nameAr: sold?.nameAr ?? "", nameEn: sold?.nameEn ?? "", qty: l.qty, amount: l.amount, condition: l.condition };
+        }),
+      })),
     };
   }
 
@@ -372,24 +385,37 @@ export class SalesService {
   }
 
   /** Sales list; a cashier with "own" scope sees only their own. */
-  async list(q: SalesQuery): Promise<SaleDto[]> {
+  async list(q: SalesQuery): Promise<Page<SaleDto>> {
     const { branchId, actor } = this.ctx();
     const g = await this.grants();
     const own = g["sales.view"]?.scope === "OWN";
-    const rows = await this.db.sale.findMany({
-      where: {
-        branchId,
-        ...(own ? { employeeId: actor.employeeId } : {}),
-        ...(q.shiftId ? { shiftId: q.shiftId } : {}),
-        ...(q.number ? { number: q.number } : {}),
-        ...(q.from || q.to ? { at: { ...(q.from ? { gte: dayStart(q.from) } : {}), ...(q.to ? { lt: dayAfter(q.to) } : {}) } } : {}),
-      },
-      include: { lines: true, voids: true },
-      orderBy: { number: "desc" },
-      take: 200,
-    });
+    const where: Prisma.SaleWhereInput = {
+      branchId,
+      ...(own ? { employeeId: actor.employeeId } : {}),
+      ...(q.shiftId ? { shiftId: q.shiftId } : {}),
+      ...(q.number ? { number: q.number } : {}),
+      ...(q.from || q.to ? { at: { ...(q.from ? { gte: dayStart(q.from) } : {}), ...(q.to ? { lt: dayAfter(q.to) } : {}) } } : {}),
+      ...(q.customer ? { customerName: { contains: q.customer, mode: "insensitive" } } : {}),
+      ...(q.employee ? { employeeName: { contains: q.employee, mode: "insensitive" } } : {}),
+      ...(q.credit ? { creditAmount: q.credit === "yes" ? { gt: 0 } : 0 } : {}),
+      ...(q.priceList ? { priceListId: q.priceList === "wholesale" ? WHOLESALE_LIST : { not: WHOLESALE_LIST } } : {}),
+      ...(q.totalMin !== undefined || q.totalMax !== undefined ? { total: { gte: q.totalMin, lte: q.totalMax } } : {}),
+      ...(q.status ? await this.statusFilter(branchId, q.status) : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.db.sale.findMany({ where, include: { lines: true, voids: true }, orderBy: { number: "desc" }, skip: (q.page - 1) * q.limit, take: q.limit }),
+      this.db.sale.count({ where }),
+    ]);
     const returns = await this.returnsOf(rows.map((s) => s.id));
-    return rows.map((s) => this.toDto(s, returns.get(s.id)));
+    return { items: rows.map((s) => this.toDto(s, returns.get(s.id))), nextCursor: null, total };
+  }
+
+  private async statusFilter(branchId: string, status: NonNullable<SalesQuery["status"]>): Promise<Prisma.SaleWhereInput> {
+    if (status === "voided") return { voids: { some: {} } };
+    const touched = (await this.db.saleReturn.findMany({ where: { branchId }, select: { saleId: true }, distinct: ["saleId"] })).map((r) => r.saleId);
+    if (status === "clean") return { voids: { none: {} }, id: { notIn: touched } };
+    const full = await fullyReturnedSales(this.db, branchId);
+    return status === "full" ? { id: { in: full } } : { id: { in: touched.filter((id) => !full.includes(id)) } };
   }
 
   // ───────────── void ─────────────

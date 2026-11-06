@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { currencyCode, id, optionalText, text } from "./common.js";
+import { amountFilter, currencyCode, id, optionalText, pageNumber, text } from "./common.js";
 
 /** Barcodes and internal codes: letters, digits, dash, dot, underscore. Scanners send nothing else. */
 export const barcode = z
@@ -93,7 +93,13 @@ export type ItemInputParsed = z.output<typeof itemInput>;
 export const itemQuery = z.object({
   q: z.string().trim().max(100).optional(),
   categoryId: id.optional(),
+  brandId: id.optional(),
+  unitId: id.optional(),
   active: z.enum(["true", "false", "all"]).default("true"),
+  photo: z.enum(["yes", "no"]).optional(),
+  priceMin: amountFilter,
+  priceMax: amountFilter,
+  page: pageNumber.optional(),
   cursor: id.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });

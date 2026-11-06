@@ -32,7 +32,18 @@ export class ItemsService {
       ...(q.active === "all" ? {} : { active: q.active === "true" }),
       ...(q.categoryId ? { categoryId: { in: await categoryFamily(this.db, q.categoryId) } } : {}),
       ...(tokens.length ? { AND: tokens.map((t) => ({ searchText: { contains: t } })) } : {}),
+      ...(q.brandId ? { brandId: q.brandId } : {}),
+      ...(q.unitId ? { unitId: q.unitId } : {}),
+      ...(q.photo ? { imageUrl: q.photo === "yes" ? { not: null } : null } : {}),
+      ...(q.priceMin !== undefined || q.priceMax !== undefined ? { id: { in: await this.pricedBetween(q.priceMin, q.priceMax) } } : {}),
     };
+    if (q.page) {
+      const [rows, total] = await Promise.all([
+        this.db.item.findMany({ where, include: itemInclude, orderBy: [{ nameEn: "asc" }, { id: "asc" }], skip: (q.page - 1) * q.limit, take: q.limit }),
+        this.db.item.count({ where }),
+      ]);
+      return { items: await this.repo.toDtos(rows, { withCost: await this.can("items.cost_view") }), nextCursor: null, total };
+    }
     const rows = await this.db.item.findMany({
       where,
       include: itemInclude,
@@ -45,6 +56,15 @@ export class ItemsService {
       items: await this.repo.toDtos(page, { withCost: await this.can("items.cost_view") }),
       nextCursor: rows.length > q.limit ? page[page.length - 1]!.id : null,
     };
+  }
+
+  /** Items whose single unit's current shelf price is in the range. Prices are a ledger: the newest row counts. */
+  private async pricedBetween(min = 0, max = 2_000_000_000): Promise<string[]> {
+    const rows = await this.db.$queryRaw<{ itemId: string }[]>`
+      SELECT p."itemId" FROM "Pack" p
+      JOIN LATERAL (SELECT c."amount" FROM "PriceChange" c WHERE c."packId" = p."id" AND c."priceListId" = ${RETAIL_LIST} ORDER BY c."id" DESC LIMIT 1) x ON true
+      WHERE p."qtyBase" = 1 AND x."amount" BETWEEN ${min} AND ${max}`;
+    return rows.map((r) => r.itemId);
   }
 
   async get(id: string): Promise<ItemDto> {

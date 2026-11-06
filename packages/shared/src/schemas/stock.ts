@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { id, optionalText } from "./common.js";
+import { amountFilter, dayFilter, id, optionalText, pageNumber, textFilter } from "./common.js";
 
 export const stockForm = z.enum(["SEALED", "LOOSE"]);
 export type StockForm = z.infer<typeof stockForm>;
@@ -52,6 +52,11 @@ export const stockQuery = z.object({
   q: z.string().trim().max(100).optional(),
   locationId: id.optional(),
   alert: z.enum(["LOW", "OUT", "RESTOCK"]).optional(),
+  categoryId: id.optional(),
+  brandId: id.optional(),
+  qtyMin: amountFilter,
+  qtyMax: amountFilter,
+  page: pageNumber.optional(),
   cursor: id.optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
@@ -78,9 +83,16 @@ export const movementsQuery = z.object({
   kind: z.enum(["RECEIVE", "SALE", "RETURN", "VOID", "ADJUST", "TRANSFER", "REPACK", "OPENING", "DELIVERY"]).optional(),
   reason: z.string().max(30).optional(),
   itemId: id.optional(),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  limit: z.coerce.number().int().min(1).max(1000).default(300),
+  item: textFilter,
+  locationId: id.optional(),
+  actor: textFilter,
+  note: textFilter,
+  qtyMin: amountFilter,
+  qtyMax: amountFilter,
+  from: dayFilter,
+  to: dayFilter,
+  page: pageNumber.default(1),
+  limit: z.coerce.number().int().min(1).max(1000).default(25),
 });
 export type MovementsQuery = z.infer<typeof movementsQuery>;
 

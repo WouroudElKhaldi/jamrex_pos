@@ -50,15 +50,26 @@ export class AuditService {
     });
   }
 
-  async list(q: { cursor?: string; limit: number; entity?: string; actorId?: string }): Promise<Page<AuditEventDto>> {
+  async list(q: { cursor?: string; page?: number; limit: number; entity?: string; actorId?: string; action?: string; actor?: string; q?: string; from?: Date; to?: Date }): Promise<Page<AuditEventDto>> {
+    const where: Prisma.AuditEventWhereInput = {
+      entity: q.entity,
+      actorId: q.actorId,
+      ...(q.action ? { action: { contains: q.action, mode: "insensitive" } } : {}),
+      ...(q.actor ? { actorName: { contains: q.actor, mode: "insensitive" } } : {}),
+      ...(q.q ? { summary: { contains: q.q, mode: "insensitive" } } : {}),
+      ...(q.from || q.to ? { at: { gte: q.from, lt: q.to } } : {}),
+    };
+    const total = q.page ? await this.db.auditEvent.count({ where }) : undefined;
     const rows = await this.db.auditEvent.findMany({
-      where: { entity: q.entity, actorId: q.actorId },
+      where,
       orderBy: { id: "desc" },
       take: q.limit + 1,
-      ...(q.cursor ? { cursor: { id: BigInt(q.cursor) }, skip: 1 } : {}),
+      ...(q.page ? { skip: (q.page - 1) * q.limit } : {}),
+      ...(!q.page && q.cursor ? { cursor: { id: BigInt(q.cursor) }, skip: 1 } : {}),
     });
     const items = rows.slice(0, q.limit);
     return {
+      total,
       items: items.map((r) => ({
         id: r.id.toString(),
         at: r.at.toISOString(),

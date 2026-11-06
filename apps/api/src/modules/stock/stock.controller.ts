@@ -12,7 +12,6 @@ import {
   type CountLineInput,
   type GoodsReceiptDto,
   type MovementsQuery,
-  type StockMovementDto,
   type OpenCartonInput,
   type Page,
   type ReceiveInput,
@@ -21,6 +20,7 @@ import {
   type StockMoveDto,
   type StockQuery,
   type TransferInput,
+  type MovementsPageDto,
 } from "@pos/shared";
 import { z } from "zod";
 import { IdParam, ZBody, ZQuery } from "../../core/http/zod.pipe";
@@ -39,7 +39,7 @@ export class StockController {
 
   @RequirePermission("stock.view")
   @Get("movements")
-  movements(@ZQuery(movementsQuery) q: MovementsQuery): Promise<StockMovementDto[]> {
+  movements(@ZQuery(movementsQuery) q: MovementsQuery): Promise<MovementsPageDto> {
     return this.stock.movements(q);
   }
 

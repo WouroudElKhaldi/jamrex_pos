@@ -76,19 +76,32 @@ export class CustomersService {
     const owing = q.owing
       ? (await this.db.debtMove.groupBy({ by: ["customerId"], where: { branchId }, _sum: { amount: true }, having: { amount: { _sum: { gt: 0 } } } })).map((r) => r.customerId)
       : null;
-    const rows = await this.db.customer.findMany({
-      where: {
-        branchId,
-        ...(owing ? { id: { in: owing } } : {}),
-        ...(tokens.length ? { AND: tokens.map((t) => ({ searchName: { contains: t } })) } : {}),
-      },
-      orderBy: [{ searchName: "asc" }, { id: "asc" }],
-      take: q.limit + 1,
-      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-    });
+    const where: Prisma.CustomerWhereInput = {
+      branchId,
+      ...(tokens.length ? { AND: tokens.map((t) => ({ searchName: { contains: t } })) } : {}),
+      ...(q.address ? { address: { contains: q.address, mode: "insensitive" } } : {}),
+      ...(q.active ? { active: q.active === "yes" } : {}),
+    };
+    const ranged = q.balanceMin !== undefined || q.balanceMax !== undefined ? await this.balanceBetween(branchId, q.balanceMin, q.balanceMax) : null;
+    where.AND = [...((where.AND as Prisma.CustomerWhereInput[]) ?? []), ...(owing ? [{ id: { in: owing } }] : []), ...(ranged ? [ranged] : [])];
+    const orderBy: Prisma.CustomerOrderByWithRelationInput[] = [{ searchName: "asc" }, { id: "asc" }];
+    if (q.page) {
+      const [rows, total] = await Promise.all([this.db.customer.findMany({ where, orderBy, skip: (q.page - 1) * q.limit, take: q.limit }), this.db.customer.count({ where })]);
+      const balances = await this.balances(rows.map((c) => c.id));
+      return { items: rows.map((c) => this.toDto(c, balances.get(c.id) ?? 0)), nextCursor: null, total };
+    }
+    const rows = await this.db.customer.findMany({ where, orderBy, take: q.limit + 1, ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}) });
     const page = rows.slice(0, q.limit);
     const balances = await this.balances(page.map((c) => c.id));
     return { items: page.map((c) => this.toDto(c, balances.get(c.id) ?? 0)), nextCursor: rows.length > q.limit ? page[page.length - 1]!.id : null };
+  }
+
+  /** Customers with no debt moves have a balance of 0, so a range holding 0 is "everyone but those outside it". */
+  private async balanceBetween(branchId: string, min = -Infinity, max = Infinity): Promise<Prisma.CustomerWhereInput> {
+    const sums = await this.db.debtMove.groupBy({ by: ["customerId"], where: { branchId }, _sum: { amount: true } });
+    const inside = (n: number) => n >= min && n <= max;
+    const pick = (keep: boolean) => sums.filter((s) => inside(s._sum.amount ?? 0) === keep).map((s) => s.customerId);
+    return inside(0) ? { id: { notIn: pick(false) } } : { id: { in: pick(true) } };
   }
 
   /** Name and phone both feed the search, so a rep can find a shop by either. */

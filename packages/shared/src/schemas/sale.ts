@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cashAmount } from "./cash.js";
-import { currencyCode, id, optionalText, text } from "./common.js";
+import { amountFilter, currencyCode, dayFilter, id, optionalText, pagedQuery, text, textFilter } from "./common.js";
 
 const bp = z.number().int().min(0).max(10_000);
 
@@ -53,12 +53,40 @@ export const holdInput = z.object({
 export type HoldInput = z.infer<typeof holdInput>;
 
 export const salesQuery = z.object({
+  ...pagedQuery,
   shiftId: id.optional(),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  from: dayFilter,
+  to: dayFilter,
   number: z.coerce.number().int().min(1).optional(),
+  customer: textFilter,
+  employee: textFilter,
+  /** clean: nothing happened to it · partial/full: how much came back */
+  status: z.enum(["clean", "voided", "partial", "full"]).optional(),
+  credit: z.enum(["yes", "no"]).optional(),
+  priceList: z.enum(["retail", "wholesale"]).optional(),
+  totalMin: amountFilter,
+  totalMax: amountFilter,
 });
 export type SalesQuery = z.infer<typeof salesQuery>;
+
+export const returnsQuery = z.object({
+  ...pagedQuery,
+  from: dayFilter,
+  to: dayFilter,
+  number: z.coerce.number().int().min(1).optional(),
+  saleNumber: z.coerce.number().int().min(1).optional(),
+  /** an item's name, code or barcode text */
+  item: textFilter,
+  customer: textFilter,
+  employee: textFilter,
+  reason: textFilter,
+  /** full: all the sold goods have come back · partial: some are still with the customer */
+  scope: z.enum(["full", "partial"]).optional(),
+  condition: z.enum(["SELLABLE", "DAMAGED"]).optional(),
+  totalMin: amountFilter,
+  totalMax: amountFilter,
+});
+export type ReturnsQuery = z.infer<typeof returnsQuery>;
 
 export const returnInput = z.object({
   clientRef: z.string().uuid(),

@@ -4,6 +4,7 @@ import {
   holdInput,
   returnInput,
   saleInput,
+  returnsQuery,
   salesQuery,
   voidInput,
   type HeldSaleDto,
@@ -11,6 +12,9 @@ import {
   type MyDayDto,
   type MyStockDto,
   type ReturnInput,
+  type Page,
+  type ReturnsPageDto,
+  type ReturnsQuery,
   type SaleReturnDto,
   type SaleDto,
   type SaleInput,
@@ -40,8 +44,8 @@ export class SalesController {
 
   @RequirePermission("sales.view")
   @Get("returns")
-  listReturns(@ZQuery(salesQuery) q: SalesQuery): Promise<SaleReturnDto[]> {
-    return this.returns.list({ from: q.from ? dayStart(q.from) : undefined, to: q.to ? dayAfter(q.to) : undefined });
+  listReturns(@ZQuery(returnsQuery) q: ReturnsQuery): Promise<ReturnsPageDto> {
+    return this.returns.list(q);
   }
 
   @RequirePermission("sales.view")
@@ -78,7 +82,7 @@ export class SalesController {
 
   @RequirePermission("sales.view")
   @Get()
-  list(@ZQuery(salesQuery) q: SalesQuery): Promise<SaleDto[]> {
+  list(@ZQuery(salesQuery) q: SalesQuery): Promise<Page<SaleDto>> {
     return this.sales.list(q);
   }
 

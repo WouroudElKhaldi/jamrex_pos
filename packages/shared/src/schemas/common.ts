@@ -62,6 +62,15 @@ export const currencyCode = z.string().regex(/^[A-Z]{3}$/, "invalid_currency");
 
 export const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, "invalid_color");
 
+/** The choices offered under every list. */
+export const PAGE_SIZES = [10, 25, 50, 100] as const;
+export const pageNumber = z.coerce.number().int().min(1).max(10_000_000);
+/** A list read a page at a time; `total` comes back with it. */
+export const pagedQuery = { page: pageNumber.default(1), limit: z.coerce.number().int().min(1).max(100).default(25) };
+export const textFilter = z.string().trim().min(1).max(100).optional();
+export const amountFilter = z.coerce.number().int().min(-2_000_000_000).max(2_000_000_000).optional();
+export const dayFilter = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
+
 export const pageQuery = z.object({
   cursor: z.string().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),

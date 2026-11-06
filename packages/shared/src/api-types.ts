@@ -131,6 +131,8 @@ export interface AuditEventDto {
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;
+  /** how many match, when asked for by page number */
+  total?: number;
 }
 
 // ───────────── Catalogue ─────────────
@@ -451,7 +453,43 @@ export interface SaleDto {
   roundingMilli: number;
   approvedBy: string | null;
   voided: { reason: string; actorName: string; at: string } | null;
-  returns: { id: string; number: number; total: number; at: string }[];
+  returns: SaleReturnSummary[];
+}
+
+export interface ReturnLineDto {
+  saleLineId: string;
+  nameAr: string;
+  nameEn: string;
+  qty: number;
+  amount: number;
+  condition: "SELLABLE" | "DAMAGED";
+}
+
+/** A return as it shows on its sale: what came back, why, and who took it. */
+export interface SaleReturnSummary {
+  id: string;
+  number: number;
+  total: number;
+  at: string;
+  employeeName: string;
+  reason: string;
+  lines: ReturnLineDto[];
+}
+
+/** The returns list, with its figures over everything that matches, not just this page. */
+export interface ReturnsPageDto extends Page<SaleReturnDto> {
+  total: number;
+  value: number;
+  damagedQty: number;
+}
+
+/** Stock movements, with figures over everything that matches, not just this page. */
+export interface MovementsPageDto extends Page<StockMovementDto> {
+  total: number;
+  unitsIn: number;
+  unitsOut: number;
+  /** cost of what left, milli-minor units */
+  lossMilli: number;
 }
 
 export interface SaleReturnDto {
@@ -459,6 +497,10 @@ export interface SaleReturnDto {
   number: number;
   saleId: string;
   saleNumber: number;
+  /** the customer on the sale, if any */
+  customerName: string;
+  /** every unit sold has now come back; otherwise the return is partial */
+  saleFullyReturned: boolean;
   at: string;
   employeeName: string;
   reason: string;
@@ -468,7 +510,7 @@ export interface SaleReturnDto {
   refund: Record<string, number>;
   rates: Record<string, number>;
   roundingMilli: number;
-  lines: { saleLineId: string; nameAr: string; nameEn: string; qty: number; amount: number; condition: "SELLABLE" | "DAMAGED" }[];
+  lines: ReturnLineDto[];
 }
 
 export interface HeldSaleDto {

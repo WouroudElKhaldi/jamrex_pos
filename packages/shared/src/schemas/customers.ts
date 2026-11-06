@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cashAmount } from "./cash.js";
-import { currencyCode, optionalText, text } from "./common.js";
+import { amountFilter, currencyCode, optionalText, pageNumber, text, textFilter } from "./common.js";
 
 /** Base minor units. Well inside what an Int column holds ($20,000,000.00). */
 const baseAmount = z.number().int().min(0).max(2_000_000_000);
@@ -25,6 +25,11 @@ export const customersQuery = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((v) => v === "true"),
+  address: textFilter,
+  active: z.enum(["yes", "no"]).optional(),
+  balanceMin: amountFilter,
+  balanceMax: amountFilter,
+  page: pageNumber.optional(),
   cursor: z.string().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
