@@ -36,6 +36,9 @@ import { MoneyTransfersPage } from "./features/finance/TransfersPage";
 import { AccountsPage } from "./features/finance/AccountsPage";
 import { StatementPage } from "./features/finance/StatementPage";
 import { LabelsPage } from "./features/labels/LabelsPage";
+import { SalesByItemPage } from "./features/reports/SalesByItemPage";
+import { BestSellersPage } from "./features/reports/BestSellersPage";
+import { StockHistoryPage } from "./features/reports/StockHistoryPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -96,6 +99,9 @@ const router = createBrowserRouter([
               { path: "/finance/accounts", element: <RequirePermission anyOf={["cash.safe", "reports.cash"]}><AccountsPage /></RequirePermission> },
               { path: "/finance/statement", element: <RequirePermission anyOf={["cash.safe", "reports.cash"]}><StatementPage /></RequirePermission> },
               { path: "/labels", element: <RequirePermission anyOf={["labels.print"]}><LabelsPage /></RequirePermission> },
+              { path: "/reports/sales", element: <RequirePermission anyOf={["reports.sales"]}><SalesByItemPage /></RequirePermission> },
+              { path: "/reports/best-sellers", element: <RequirePermission anyOf={["reports.sales"]}><BestSellersPage /></RequirePermission> },
+              { path: "/reports/stock-history", element: <RequirePermission anyOf={["reports.stock"]}><StockHistoryPage /></RequirePermission> },
               { path: "/account", element: <AccountPage /> },
               { path: "*", element: <DashboardPage /> },
             ],

@@ -163,9 +163,9 @@ export function useNav(): NavSection[] {
       title: m.sections.reports,
       items: [
         { to: "/reports/day", label: m.dayReport, icon: <ChartColumn className={i} />, anyOf: ["reports.sales"] },
-        { to: "/reports/sales", label: m.salesReport, icon: <ChartLine className={i} />, soon: 1 },
-        { to: "/reports/best-sellers", label: m.bestSellers, icon: <Gauge className={i} />, soon: 1 },
-        { to: "/reports/stock-history", label: m.stockHistory, icon: <History className={i} />, soon: 1 },
+        { to: "/reports/sales", label: m.salesReport, icon: <ChartLine className={i} />, anyOf: ["reports.sales"] },
+        { to: "/reports/best-sellers", label: m.bestSellers, icon: <Gauge className={i} />, anyOf: ["reports.sales"] },
+        { to: "/reports/stock-history", label: m.stockHistory, icon: <History className={i} />, anyOf: ["reports.stock"] },
         { to: "/reports/margin", label: m.marginReport, icon: <ChartLine className={i} />, soon: 1 },
       ],
     },
