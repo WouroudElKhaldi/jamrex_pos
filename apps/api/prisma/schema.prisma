@@ -905,6 +905,10 @@ model Sale {
   total         Int
   /// cart-level discount in basis points (lines may carry their own)
   discountBp    Int      @default(0)
+  /// the coupon used, its code then, and what it took off (part of discount)
+  couponId      String?
+  couponCode    String?
+  couponOff     Int      @default(0)
   taxBp         Int      @default(0)
   /// rates in force: { "LBP": 89500 } (minor units per one base major unit)
   rates         Json
@@ -929,6 +933,7 @@ model Sale {
   @@index([branchId, at])
   @@index([customerId])
   @@index([employeeId, at])
+  @@index([couponId])
 }
 
 /// APPEND-ONLY. One line of a sale: a pack (single or carton) of an item, priced and costed then.
@@ -1489,4 +1494,27 @@ model Discount {
   actorName  String
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
+}
+
+enum CouponKind {
+  PERCENT
+  AMOUNT
+}
+
+/// A code that takes a % (basis points) or an amount (base minor units) off a cart.
+model Coupon {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  note      String     @default("")
+  kind      CouponKind
+  value     Int
+  minTotal  Int        @default(0)
+  startsOn  String?
+  endsOn    String?
+  /// sales that may use it; null = no limit
+  maxUses   Int?
+  active    Boolean    @default(true)
+  actorName String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
 }
