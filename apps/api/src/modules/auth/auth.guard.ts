@@ -6,7 +6,7 @@ import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
-import { ALLOW_PASSWORD_CHANGE_PENDING, IS_PUBLIC, REQUIRED_PERMISSIONS } from "./decorators";
+import { ALLOW_PASSWORD_CHANGE_PENDING, ANY_PERMISSION, IS_PUBLIC, REQUIRED_PERMISSIONS } from "./decorators";
 import { SessionService } from "./session.service";
 
 /**
@@ -67,6 +67,12 @@ export class AuthGuard implements CanActivate {
         if (!permissionDef(key)) throw new Error(`Unknown permission on route: ${key}`);
         if (!ctx.permissions[key]) throw new AppError("forbidden");
       }
+    }
+    const anyOf = this.reflector.getAllAndOverride<PermissionKey[]>(ANY_PERMISSION, targets) ?? [];
+    if (anyOf.length > 0) {
+      ctx.permissions ??= await this.access.effective(e.id, ctx.branchId);
+      for (const key of anyOf) if (!permissionDef(key)) throw new Error(`Unknown permission on route: ${key}`);
+      if (!anyOf.some((key) => ctx.permissions![key])) throw new AppError("forbidden");
     }
     return true;
   }

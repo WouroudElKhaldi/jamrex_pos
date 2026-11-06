@@ -376,6 +376,8 @@ export interface ExpenseDto {
   shiftId: string | null;
   kind: "EXPENSE" | "GOODS";
   payee: string;
+  /** the supplier on file this goods payment was for */
+  supplierId: string | null;
   /** the day it was paid */
   paidAt: string;
   note: string;
@@ -771,4 +773,42 @@ export interface MyDayDto {
 export interface PushKeyDto {
   /** the public key a browser subscribes with */
   publicKey: string;
+}
+
+export interface SupplierDto {
+  id: string;
+  name: string;
+  contact: string;
+  phone: string;
+  address: string;
+  taxNumber: string;
+  notes: string;
+  active: boolean;
+  /** what we owe them now, base minor units; negative when they owe us (credit with them) */
+  balance: number;
+}
+
+export type SupplierMoveKind = "OPENING" | "PURCHASE" | "PAYMENT" | "RETURN" | "ADJUST";
+
+export interface SupplierStatementLineDto {
+  id: string;
+  at: string;
+  kind: SupplierMoveKind;
+  /** + we owe more, − we owe less */
+  amount: number;
+  /** balance after this line */
+  balance: number;
+  /** the delivery or payment behind it */
+  refId: string | null;
+  number: number | null;
+  note: string;
+  actorName: string;
+}
+
+export interface PayableRowDto {
+  supplierId: string;
+  name: string;
+  phone: string;
+  balance: number;
+  lastPaymentAt: string | null;
 }

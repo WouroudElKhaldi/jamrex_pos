@@ -20,5 +20,6 @@ export * from "./text/code128.js";
 export * from "./text/sheet.js";
 export * from "./schemas/vans.js";
 export * from "./schemas/customers.js";
+export * from "./schemas/suppliers.js";
 export * from "./schemas/settings.js";
 export * from "./money/debt.js";

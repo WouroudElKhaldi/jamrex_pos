@@ -51,6 +51,8 @@ export const expenseInput = z.object({
   cashPlaceId: id.optional(),
   /** who was paid: landlord, supplier, employee… */
   payee: optionalText(120),
+  /** a goods payment to a supplier on file: also lowers what we owe them */
+  supplierId: id.optional(),
   /** the day it was paid (bank, wallet or owner payments may be recorded later); default today */
   paidOn: isoDay.optional(),
   note: optionalText(300),

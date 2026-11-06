@@ -32,6 +32,7 @@ import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { PushService } from "../push/push.service";
 import { RatesService, localDay } from "../rates/rates.service";
+import { SupplierLedger } from "../suppliers/supplier.ledger";
 import { CashLedger } from "./cash.ledger";
 
 type Summary = Omit<ShiftCurrencySummary, "expected">;
@@ -46,6 +47,7 @@ export class CashService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly push: PushService,
+    private readonly suppliers: SupplierLedger,
   ) {}
 
   // ───────────── helpers ─────────────
@@ -255,6 +257,7 @@ export class CashService {
       shiftId: e.shiftId,
       kind: e.kind,
       payee: e.payee,
+      supplierId: e.supplierId,
       paidAt: e.paidAt.toISOString(),
       note: e.note,
       actorName: e.actorName,
@@ -301,6 +304,8 @@ export class CashService {
       const category = await tx.expenseCategory.findUnique({ where: { id: input.categoryId } });
       if (!category || !category.active) throw new AppError("validation_failed", { categoryId: ["unknown_category"] });
       if (category.kind === "GOODS" && !g["supplier.pay"]) throw new AppError("forbidden", { categoryId: ["goods_permission"] });
+      if (input.supplierId && category.kind !== "GOODS") throw new AppError("validation_failed", { categoryId: ["supplier_needs_goods"] });
+      const supplier = input.supplierId ? await this.suppliers.supplier(tx, input.supplierId, branchId) : null;
 
       const shift = await this.myOpenShift(tx);
       const placeId = input.cashPlaceId ?? shift?.cashPlaceId;
@@ -315,6 +320,7 @@ export class CashService {
       const base = await tx.currency.findFirstOrThrow({ where: { isBase: true } });
       const inBase = Number(Fraction.of(input.amount).mul(Fraction.of(10 ** base.minorUnits, rate)).ceil());
       if (!withinLimit(g["cash.expense"], inBase)) throw new AppError("limit_exceeded");
+      if (category.kind === "GOODS" && !withinLimit(g["supplier.pay"], inBase)) throw new AppError("limit_exceeded");
 
       const number = await nextNumber(tx, "expense", branchId);
       const e = await tx.expense.create({
@@ -328,7 +334,8 @@ export class CashService {
           rateUsed: rate,
           cashPlaceId: place.id,
           shiftId: place.kind === "DRAWER" ? shift!.id : null,
-          payee: input.payee,
+          payee: input.payee || supplier?.name || "",
+          supplierId: supplier?.id ?? null,
           paidAt,
           note: input.note,
           actorId: actor.employeeId,
@@ -353,6 +360,11 @@ export class CashService {
         ],
         { allowNegative: true },
       );
+      if (supplier) {
+        // what we owe is kept in the base currency, at the rate of this payment
+        const off = Number(Fraction.of(input.amount).mul(Fraction.of(10 ** base.minorUnits, rate)).round());
+        await this.suppliers.post(tx, [{ branchId, supplierId: supplier.id, amount: -off, kind: "PAYMENT", refType: "expense", refId: e.id, note: input.note }]);
+      }
       await this.audit.record(tx, {
         action: "expense.create",
         entity: "expense",

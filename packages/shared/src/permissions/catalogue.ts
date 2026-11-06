@@ -85,10 +85,10 @@ export const PERMISSIONS = [
   p({ key: "stock.count_approve", module: "inventory", ar: "اعتماد الجرد", en: "Approve stock counts", sensitive: true, phase: 1 }),
 
   // ── Purchasing ──
-  p({ key: "suppliers.manage", module: "purchasing", ar: "إدارة الموردين", en: "Manage suppliers", phase: 2 }),
+  p({ key: "suppliers.manage", module: "purchasing", ar: "إدارة الموردين", en: "Manage suppliers", phase: 1 }),
   p({ key: "po.create", module: "purchasing", ar: "إنشاء طلب شراء", en: "Create purchase orders", phase: 2 }),
   p({ key: "po.approve", module: "purchasing", ar: "اعتماد طلب شراء", en: "Approve purchase orders", limit: "amount", phase: 2 }),
-  p({ key: "supplier.pay", module: "purchasing", ar: "الدفع للمورّد", en: "Pay suppliers", limit: "amount", sensitive: true, phase: 2 }),
+  p({ key: "supplier.pay", module: "purchasing", ar: "الدفع للمورّد", en: "Pay suppliers", limit: "amount", sensitive: true, phase: 1 }),
 
   // ── Customers ──
   p({ key: "customers.view", module: "customers", ar: "عرض الزبائن", en: "View customers", phase: 2 }),
