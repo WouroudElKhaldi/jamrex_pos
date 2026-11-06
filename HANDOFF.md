@@ -55,20 +55,20 @@ Phase 1 so far:
   cartons net out). Pages `/reports/sales` (margin %, CSV export with reports.export), `/reports/best-sellers` (by qty or value,
   top 10/20/50), `/reports/stock-history` (with totals row). Checked in the browser; numbers reconcile with the ledgers.
 - Dashboard (2026-11-06): built around today, every block by permission: quick actions; net sales vs yesterday, receipts, average basket, returns, margin (reports.margin); sales by hour chart; top 5 today; needs attention (out/low stock); cash today per currency; open drawers; setup steps and backup.
-- Catalogue import (2026-11-06): `npm run import:miniyeh -w @pos/api -- <jamrex.dump> [--image-base URL] [--dry-run]`
+- Catalogue import (2026-11-06): `npm run import:miniyeh -w @pos/api -- <jamrex.dump> [--images <uploads.tar.gz>] [--dry-run]`
   (set PG_RESTORE to pg_restore.exe if it is not on PATH; on this PC `C:/Program Files/PostgreSQL/18/bin/pg_restore.exe`).
-  Reads the dump file only (`../jamrex_akkar/deploy-bundle/jamrex.dump`, dated 7 Oct); the shop DB on :5432 refused the .env login, never touched. One item per shop variant (size x scent), one Single pack, retail price; matched by sourceKey so re-runs update and add only, new price rows only when changed, namesLocked names kept, stock and cost never imported. Dev DB now has 12 shop categories + 139 items, all with 0 stock and no cost. Photos: the shop's uploads are not online (jamrex-miniyeh.com redirects to jamrexlb.com, 404), so imageUrl was cleared; photos are in `deploy-bundle/uploads.tar.gz`.
+  Reads the dump file only (`../jamrex_akkar/deploy-bundle/jamrex.dump`, dated 7 Oct); the shop DB on :5432 refused the .env login, never touched. One item per shop variant (size x scent), one Single pack, retail price; matched by sourceKey so re-runs update and add only, new price rows only when changed, namesLocked names kept, stock and cost never imported. Dev DB now has 12 shop categories + 139 items, all with 0 stock and no cost. Photos: the shop's uploads are not online (jamrex-miniyeh.com redirects to jamrexlb.com, 404), so they are served locally: `--images ../jamrex_akkar/deploy-bundle/uploads.tar.gz` copies each used photo (read in Node, no tar binary) into `MEDIA_DIR/miniyeh/...` (env `MEDIA_DIR`, default `apps/api/media`, gitignored) and sets `imageUrl` to `/api/media/miniyeh/...`. The API serves `/api/media/*` publicly, images only (webp/jpg/png), 30-day cache, 404 otherwise. 115 photos (5.5 MB) cover all 139 items; checked on `/products` and `/sell`. Production backups must include `MEDIA_DIR`.
 
 ## Git
 
 History was rewritten on 2026-11-06 at the owner's request: only `wouroudelkhaldi`, no co-author lines, small commits.
-Everything up to the dashboard and the catalogue import is committed; the working tree is clean.
+Everything up to the catalogue import with local photos is committed; the working tree is clean.
 The owner's global `commit-msg` hook rejects any AI attribution in commit messages (and now runs correctly). Never bypass it.
 
 ## Next, in order
 
 1. Test-print a label and scan it with a real scanner.
-2. Product photos: serve the shop photos locally (API media folder) and point imported items at them; then receive opening stock and enter costs for the imported items.
+2. Receive opening stock and enter costs for the imported items (all at 0 stock, no cost). Photo upload in the item editor (into MEDIA_DIR) is not built yet.
 3. Margin by month report `/reports/margin` (still "soon" in the menu); can reuse `/reports/items` per month.
 4. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
 5. Phase 2: customers, suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
