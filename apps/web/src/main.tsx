@@ -30,6 +30,12 @@ import { AdjustmentsPage, CountsPage, ReceiptsPage, TransfersPage } from "./feat
 import { CategoriesPage } from "./features/products/CategoriesPage";
 import { LocationsPage } from "./features/settings/LocationsPage";
 import { ReturnsPage } from "./features/sales/ReturnsPage";
+import { FinanceCategoriesPage } from "./features/finance/CategoriesPage";
+import { IncomePage } from "./features/finance/IncomePage";
+import { MoneyTransfersPage } from "./features/finance/TransfersPage";
+import { AccountsPage } from "./features/finance/AccountsPage";
+import { StatementPage } from "./features/finance/StatementPage";
+import { LabelsPage } from "./features/labels/LabelsPage";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -84,6 +90,12 @@ const router = createBrowserRouter([
               { path: "/products/categories", element: <RequirePermission anyOf={["items.view"]}><CategoriesPage /></RequirePermission> },
               { path: "/settings/locations", element: <RequirePermission anyOf={["branches.manage", "stock.view"]}><LocationsPage /></RequirePermission> },
               { path: "/sales/returns", element: <RequirePermission anyOf={["sales.view"]}><ReturnsPage /></RequirePermission> },
+              { path: "/finance/categories", element: <RequirePermission anyOf={["settings.manage"]}><FinanceCategoriesPage /></RequirePermission> },
+              { path: "/finance/income", element: <RequirePermission anyOf={["drawer.open", "cash.safe", "cash.pay_other", "reports.cash"]}><IncomePage /></RequirePermission> },
+              { path: "/finance/transfers", element: <RequirePermission anyOf={["cash.safe", "cash.transfer", "reports.cash"]}><MoneyTransfersPage /></RequirePermission> },
+              { path: "/finance/accounts", element: <RequirePermission anyOf={["cash.safe", "reports.cash"]}><AccountsPage /></RequirePermission> },
+              { path: "/finance/statement", element: <RequirePermission anyOf={["cash.safe", "reports.cash"]}><StatementPage /></RequirePermission> },
+              { path: "/labels", element: <RequirePermission anyOf={["labels.print"]}><LabelsPage /></RequirePermission> },
               { path: "/account", element: <AccountPage /> },
               { path: "*", element: <DashboardPage /> },
             ],
