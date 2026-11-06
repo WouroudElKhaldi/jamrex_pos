@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Put, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/common";
 import {
   branchInput,
   businessInput,
@@ -46,6 +46,18 @@ export class BusinessController {
   @Put("business")
   update(@ZBody(businessInput) input: BusinessInput): Promise<BusinessDto> {
     return this.business.update(input);
+  }
+
+  @RequirePermission("settings.manage")
+  @Post("business/logo")
+  setLogo(@Body() body: unknown): Promise<BusinessDto> {
+    return this.business.setLogo(body);
+  }
+
+  @RequirePermission("settings.manage")
+  @Delete("business/logo")
+  removeLogo(): Promise<BusinessDto> {
+    return this.business.setLogo(null);
   }
 
   @Get("branches")

@@ -19,6 +19,7 @@ export const toBusinessDto = (b: Business): BusinessDto => ({
   baseCurrency: b.baseCurrency,
   defaultLocale: b.defaultLocale === "en" ? "en" : "ar",
   digits: b.digits === "arab" ? "arab" : "latn",
+  logo: b.logoPath,
 });
 
 export const toCurrencyDto = (c: Currency): CurrencyDto => ({

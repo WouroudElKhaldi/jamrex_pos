@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Plus } from "lucide-react";
+import { Building2, ImageOff, ImageUp, Plus } from "lucide-react";
 import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, SalesRules } from "@pos/shared";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
@@ -72,6 +72,62 @@ function SalesRulesCard() {
   );
 }
 
+/** Shrink to at most 512px on the long side, as png so a transparent logo stays transparent. */
+async function shrinkLogo(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return (await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"))) ?? file;
+}
+
+/** The shop's logo: shown in the menu, on quotations, invoices and receipts. Saved at once. */
+function LogoPicker({ logo, initial }: { logo: string | null; initial: string }) {
+  const { t } = useI18n();
+  const err = useErrorText();
+  const qc = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ["business"] });
+    await qc.invalidateQueries({ queryKey: ["me"] });
+  };
+  const upload = useMutation({ mutationFn: async (file: File) => api.upload("/business/logo", await shrinkLogo(file).catch(() => file)), onSuccess: done });
+  const remove = useMutation({ mutationFn: () => api.del("/business/logo"), onSuccess: done });
+  const failed = upload.error ?? remove.error;
+  const busy = upload.isPending || remove.isPending;
+  return (
+    <div className="flex items-center gap-4 sm:col-span-2">
+      <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-white">
+        {logo ? <img src={logo} alt="" className="size-full object-contain p-1.5" /> : <span className="grid size-full place-items-center bg-brand text-3xl font-bold text-brand-ink">{initial}</span>}
+      </div>
+      <div className="flex min-w-0 flex-col gap-2">
+        <p className="text-sm font-medium text-ink">{t.settings.logo}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" icon={<ImageUp className="size-4" />} loading={upload.isPending} disabled={busy} onClick={() => input.current?.click()}>
+            {logo ? t.settings.logoChange : t.settings.logoChoose}
+          </Button>
+          {logo && <Button type="button" variant="ghost" icon={<ImageOff className="size-4" />} loading={remove.isPending} disabled={busy} onClick={() => remove.mutate()}>{t.settings.logoRemove}</Button>}
+        </div>
+        <p className={failed ? "text-xs text-danger" : "text-xs text-ink-3"}>{failed ? (err.field(failed, "logo") ?? err.message(failed)) : t.settings.logoHint}</p>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/webp,image/jpeg"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) upload.mutate(file);
+        }}
+      />
+    </div>
+  );
+}
+
 function BusinessForm({ initial }: { initial: BusinessDto }) {
   const { t } = useI18n();
   const err = useErrorText();
@@ -97,6 +153,7 @@ function BusinessForm({ initial }: { initial: BusinessDto }) {
     <Card className="max-w-2xl p-6">
       <div className="grid gap-5 sm:grid-cols-2">
         {save.isError && <div className="sm:col-span-2"><Alert>{err.message(save.error)}</Alert></div>}
+        <LogoPicker logo={initial.logo} initial={initial.nameAr.trim().charAt(0)} />
         <Field label={t.setup.nameAr} error={err.field(save.error, "nameAr")}>
           {(p) => <Input {...p} value={d.nameAr} onChange={(e) => setD({ ...d, nameAr: e.target.value })} dir="rtl" />}
         </Field>

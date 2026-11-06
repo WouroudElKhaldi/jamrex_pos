@@ -1,4 +1,9 @@
-import { Injectable } from "@nestjs/common";
+import { randomBytes } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Inject, Injectable } from "@nestjs/common";
+import { ENV, type Env } from "../../config/env";
+import { PHOTO_MAX_BYTES, sniffPhoto } from "../catalogue/photo";
 import { DEFAULT_SALES_RULES, SALES_RULES_KEY, salesRulesInput, type BranchDto, type BranchInput, type BusinessDto, type BusinessInput, type CurrencyDto, type CurrencyInput, type LocationDto, type LocationInput, type SalesRules } from "@pos/shared";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
@@ -10,6 +15,7 @@ export class BusinessService {
   constructor(
     private readonly db: PrismaService,
     private readonly audit: AuditService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async get(): Promise<BusinessDto> {
@@ -23,6 +29,28 @@ export class BusinessService {
       const before = await tx.business.findFirstOrThrow();
       const after = await tx.business.update({ where: { id: before.id }, data: input });
       await this.audit.record(tx, { action: "business.update", entity: "business", entityId: after.id, before: toBusinessDto(before), after: toBusinessDto(after) });
+      return toBusinessDto(after);
+    });
+  }
+
+  /** The shop's logo: real webp/jpeg/png bytes only, under a fresh name; null takes it off. */
+  async setLogo(body: unknown): Promise<BusinessDto> {
+    let url: string | null = null;
+    if (body !== null) {
+      if (!Buffer.isBuffer(body) || body.length === 0) throw new AppError("validation_failed", { logo: ["not_an_image"] });
+      if (body.length > PHOTO_MAX_BYTES) throw new AppError("validation_failed", { logo: ["too_large"] });
+      const type = sniffPhoto(body);
+      if (!type) throw new AppError("validation_failed", { logo: ["not_an_image"] });
+      const rel = `logo/${randomBytes(12).toString("hex")}.${type}`;
+      const file = path.join(path.resolve(this.env.MEDIA_DIR), rel);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, body, { flag: "wx" });
+      url = `/api/media/${rel}`;
+    }
+    return this.db.write(async (tx) => {
+      const before = await tx.business.findFirstOrThrow();
+      const after = await tx.business.update({ where: { id: before.id }, data: { logoPath: url } });
+      await this.audit.record(tx, { action: url ? "business.logo_set" : "business.logo_remove", entity: "business", entityId: after.id, before: { logo: before.logoPath }, after: { logo: url } });
       return toBusinessDto(after);
     });
   }

@@ -93,13 +93,17 @@ export function A4Document({
         {/* ── who issues it, and what it is ── */}
         <header className="flex flex-wrap items-start justify-between gap-6">
           <div className="flex min-w-0 items-start gap-4">
-            <div
-              className="grid size-14 shrink-0 place-items-center rounded-xl text-[24px] font-bold text-white"
-              style={{ background: ACCENT }}
-              aria-hidden
-            >
-              {mainName.trim().charAt(0)}
-            </div>
+            {me.business.logo ? (
+              <img src={me.business.logo} alt="" className="size-16 shrink-0 object-contain" />
+            ) : (
+              <div
+                className="grid size-14 shrink-0 place-items-center rounded-xl text-[24px] font-bold text-white"
+                style={{ background: ACCENT }}
+                aria-hidden
+              >
+                {mainName.trim().charAt(0)}
+              </div>
+            )}
             <div className="min-w-0">
               <p className="text-[21px] font-bold leading-tight">{mainName}</p>
               {otherName && otherName !== mainName && (

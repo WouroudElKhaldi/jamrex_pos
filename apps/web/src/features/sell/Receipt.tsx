@@ -93,6 +93,7 @@ function ReceiptPaper({ sale, copy, gift }: { sale: SaleDto; copy: boolean; gift
   return (
     <div className="font-sans text-[13px] leading-snug text-black">
       <header className="text-center">
+        {me.business.logo && <img src={me.business.logo} alt="" className="mx-auto mb-1.5 h-14 max-w-[60%] object-contain grayscale" />}
         <p className="text-[21px] font-bold leading-tight">{mainName}</p>
         {otherName && otherName !== mainName && <p className="text-[12px] font-medium">{otherName}</p>}
         {branch && (

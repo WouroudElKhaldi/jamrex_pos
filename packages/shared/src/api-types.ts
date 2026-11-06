@@ -38,6 +38,8 @@ export interface BusinessDto {
   baseCurrency: string;
   defaultLocale: "ar" | "en";
   digits: "latn" | "arab";
+  /** the shop's logo (a media URL), shown in the menu, on documents and receipts */
+  logo: string | null;
 }
 
 export interface MeDto {
