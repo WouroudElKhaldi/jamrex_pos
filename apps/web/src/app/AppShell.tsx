@@ -12,6 +12,7 @@ import {
   Moon,
   Package,
   Receipt,
+  ReceiptText,
   ScrollText,
   ShieldCheck,
   ShoppingCart,
@@ -52,7 +53,8 @@ function useNav(): { title?: string; items: NavItem[] }[] {
         { to: "/payments", label: t.nav.payments, icon: <Receipt className={i} />, anyOf: ["cash.expense", "reports.cash"] },
         { to: "/rates", label: t.nav.rates, icon: <TrendingUp className={i} /> },
         { to: "/customers", label: t.nav.customers, icon: <UsersRound className={i} />, soon: true },
-        { to: "/reports", label: t.nav.reports, icon: <ChartColumn className={i} />, soon: true },
+        { to: "/sales", label: t.nav.sales, icon: <ReceiptText className={i} />, anyOf: ["sales.view"] },
+        { to: "/reports/day", label: t.nav.dayReport, icon: <ChartColumn className={i} />, anyOf: ["reports.sales"] },
       ],
     },
     {
