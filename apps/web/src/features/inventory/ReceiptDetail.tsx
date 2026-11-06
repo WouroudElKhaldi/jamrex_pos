@@ -1,12 +1,16 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
+import { Undo2 } from "lucide-react";
 import type { GoodsReceiptDto, LocationDto } from "@pos/shared";
+import { api } from "@/lib/api";
+import { Button } from "@/ui/controls";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Badge, Sheet } from "@/ui/layout";
 import { locationsQuery } from "./shared";
+import { ReturnToSupplierSheet } from "../suppliers/PurchaseReturns";
 
 export function useLocations() {
   const { me } = useSession();
@@ -23,13 +27,25 @@ export function useLocName(locations: LocationDto[]) {
 }
 
 /** One delivery: what came, how many units, where it went and what it cost. */
-export function ReceiptSheet({ receipt: r, locations, onClose }: { receipt: GoodsReceiptDto; locations: LocationDto[]; onClose(): void }) {
+export function ReceiptSheet({ receipt: given, locations, onClose }: { receipt: GoodsReceiptDto; locations: LocationDto[]; onClose(): void }) {
   const { t, f, locale, number, dateTime } = useI18n();
   const { can } = useSession();
   const money = useMoney();
   const locName = useLocName(locations);
+  // the list row may be older than a return made since: read it fresh
+  const fresh = useQuery({ queryKey: ["receipt", given.id], queryFn: () => api.get<GoodsReceiptDto>(`/stock/receipts/${given.id}`), initialData: given, staleTime: 0 });
+  const r = fresh.data;
+  const [returning, setReturning] = useState(false);
+  const canReturn = !!r.supplierId && can("supplier.return") && r.lines.some((l) => l.qtyPacks > l.returnedPacks);
+  if (returning) return <ReturnToSupplierSheet receipt={r} locations={locations} onClose={() => setReturning(false)} />;
   return (
-    <Sheet open onClose={onClose} title={f(t.stockPages.receiptNo, { n: number(r.number) })} wide>
+    <Sheet
+      open
+      onClose={onClose}
+      title={f(t.stockPages.receiptNo, { n: number(r.number) })}
+      wide
+      footer={canReturn ? <Button variant="secondary" icon={<Undo2 className="size-4" />} onClick={() => setReturning(true)}>{t.purchaseReturns.add}</Button> : undefined}
+    >
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-ink-2">
           <span>{dateTime(r.at)}</span>
@@ -61,7 +77,10 @@ export function ReceiptSheet({ receipt: r, locations, onClose }: { receipt: Good
                   <tr key={i}>
                     <td className="py-2 text-ink">{locale === "ar" ? l.nameAr : l.nameEn}</td>
                     <td className="py-2 text-ink-2">{locName(l.locationId)}</td>
-                    <td className="py-2 text-end tabular-nums">{number(l.qtyPacks)}{l.qtyBase > 1 && <span className="text-ink-3"> × {number(l.qtyBase)}</span>}</td>
+                    <td className="py-2 text-end tabular-nums">
+                      {number(l.qtyPacks)}{l.qtyBase > 1 && <span className="text-ink-3"> × {number(l.qtyBase)}</span>}
+                      {l.returnedPacks > 0 && <span className="block text-xs text-danger">−{number(l.returnedPacks)} {t.purchaseReturns.returnedShort}</span>}
+                    </td>
                     <td className="py-2 text-end tabular-nums">{number(units)}</td>
                     <td className="py-2 text-end tabular-nums">{money.format(Math.round((units * l.unitCostMilli) / 1000))}</td>
                   </tr>
@@ -73,6 +92,12 @@ export function ReceiptSheet({ receipt: r, locations, onClose }: { receipt: Good
                 <td className="py-2" colSpan={4}>{t.inventory.total}</td>
                 <td className="py-2 text-end tabular-nums">{money.format(r.total)}</td>
               </tr>
+              {r.returned > 0 && (
+                <tr className="text-danger">
+                  <td className="py-1" colSpan={4}>{t.purchaseReturns.returnedTotal}</td>
+                  <td className="py-1 text-end tabular-nums">−{money.format(r.returned)}</td>
+                </tr>
+              )}
             </tfoot>
           </table>
         </div>
