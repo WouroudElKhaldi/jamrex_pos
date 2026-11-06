@@ -46,3 +46,26 @@ export const salesQuery = z.object({
   number: z.coerce.number().int().min(1).optional(),
 });
 export type SalesQuery = z.infer<typeof salesQuery>;
+
+export const returnInput = z.object({
+  clientRef: z.string().uuid(),
+  saleId: id,
+  reason: text(200),
+  /** the currency the refund is handed back in */
+  refundCurrency: currencyCode,
+  lines: z
+    .array(z.object({ saleLineId: id, qty: z.number().int().min(1).max(100_000), condition: z.enum(["SELLABLE", "DAMAGED"]) }))
+    .min(1)
+    .max(300)
+    .refine((ls) => new Set(ls.map((l) => l.saleLineId)).size === ls.length, "duplicate_line"),
+});
+export type ReturnInput = z.infer<typeof returnInput>;
+
+/**
+ * The value of `qty` packs out of a sale line, so that returning a line in several goes always
+ * adds up to exactly what was paid for it: the last return takes whatever is left.
+ */
+export function returnShare(line: { qty: number; lineTotal: number }, alreadyQty: number, alreadyAmount: number, qty: number): number {
+  if (alreadyQty + qty >= line.qty) return line.lineTotal - alreadyAmount;
+  return Number((BigInt(line.lineTotal) * BigInt(qty) * 2n + BigInt(line.qty)) / (BigInt(line.qty) * 2n));
+}
