@@ -738,6 +738,41 @@ model Expense {
   @@index([branchId, paidAt])
 }
 
+model IncomeCategory {
+  id        String   @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+/// APPEND-ONLY. Money in that isn't a sale (empty cartons, supplier rebate, owner putting money in…),
+/// in the currency actually received, into the place it went (drawer, safe, bank, wallet).
+model Income {
+  id          String    @id @default(cuid())
+  branchId    String
+  number      Int
+  /// null for quick income logged at the till without a category
+  categoryId  String?
+  currency    String
+  amount      BigInt
+  rateUsed    Int
+  cashPlaceId String
+  shiftId     String?
+  /// who paid us
+  payer       String    @default("")
+  /// the day it was actually received; may be earlier than when it was recorded
+  receivedAt  DateTime  @default(now())
+  note        String    @default("")
+  actorId     String
+  actorName   String
+  at          DateTime  @default(now())
+
+  @@unique([branchId, number])
+  @@index([branchId, receivedAt])
+}
+
 enum ReviewDecision {
   APPROVED
   REJECTED
