@@ -808,6 +808,12 @@ model Sale {
   employeeName  String
   /// the customer's name as typed at the till (optional); printed on the receipt
   customerName  String   @default("")
+  /// the customer on file, when one was picked
+  customerId    String?
+  /// where the stock left from: the shop floor, or the rep's van
+  locationId    String?
+  /// left on the customer's account, base minor units; total minus this was paid at the sale
+  creditAmount  Int      @default(0)
   priceListId   String
   /// base minor units (USD cents)
   subtotal      Int
@@ -837,6 +843,8 @@ model Sale {
   @@unique([branchId, number])
   @@index([shiftId])
   @@index([branchId, at])
+  @@index([customerId])
+  @@index([employeeId, at])
 }
 
 /// APPEND-ONLY. One line of a sale: a pack (single or carton) of an item, priced and costed then.
@@ -915,6 +923,8 @@ model SaleReturn {
   reason        String
   /// value of the goods returned, base minor units (their share of what was paid)
   total         Int
+  /// the part of `total` taken off the customer's debt instead of being paid back
+  creditAmount  Int      @default(0)
   /// cash handed back, per currency
   refund        Json
   /// rate used for each refunded foreign currency
@@ -1028,4 +1038,105 @@ model TrackingConsent {
   userAgent  String   @default("")
 
   @@index([employeeId, version])
+}
+
+// ───────────────────────── Push notifications ─────────────────────────
+
+/// One phone or browser that agreed to receive notifications. Not a business record: removed on
+/// sign-out and when the push service says the subscription is gone.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  employeeId String
+  /// the sign-in that made it; signing out of that session removes it
+  sessionId  String?
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  /// language the messages are written in
+  locale     String    @default("ar")
+  userAgent  String    @default("")
+  createdAt  DateTime  @default(now())
+  lastSentAt DateTime?
+
+  @@index([employeeId])
+  @@index([sessionId])
+}
+
+// ───────────────────────── Customers & debts ─────────────────────────
+
+/// A customer on file. Never deleted: deactivated, so their history stays readable.
+model Customer {
+  id          String   @id @default(cuid())
+  branchId    String
+  name        String
+  /// lower-cased, Arabic letters unified, for searching
+  searchName  String   @default("")
+  phone       String   @default("")
+  address     String   @default("")
+  taxNumber   String   @default("")
+  notes       String   @default("")
+  /// the most they may owe, base minor units; 0 = cash only
+  creditLimit Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([branchId, searchName])
+}
+
+enum DebtMoveKind {
+  /// what they owed before this system
+  OPENING
+  SALE
+  PAYMENT
+  RETURN
+  VOID
+  WRITE_OFF
+}
+
+/// APPEND-ONLY. The customer ledger: the balance is the sum of `amount` (+ owes more, − owes less),
+/// in base minor units. What is open per sale is derived from this, oldest first (money/debt.ts).
+model DebtMove {
+  id         BigInt       @id @default(autoincrement())
+  at         DateTime     @default(now())
+  branchId   String
+  customerId String
+  amount     Int
+  kind       DebtMoveKind
+  refType    String?
+  refId      String?
+  note       String       @default("")
+  actorId    String
+  actorName  String
+
+  @@index([customerId, id])
+  @@index([refType, refId])
+}
+
+/// APPEND-ONLY. Money taken on a customer's account. The cash itself is in CashMove (DEBT_PAYMENT),
+/// the debt coming down is in DebtMove (PAYMENT); this is the document that ties them together.
+model DebtPayment {
+  id            String   @id @default(cuid())
+  branchId      String
+  number        Int
+  customerId    String
+  shiftId       String
+  cashPlaceId   String
+  employeeId    String
+  employeeName  String
+  /// taken off the debt, base minor units
+  amount        Int
+  rates         Json
+  tendered      Json
+  change        Json
+  roundingMilli Int
+  note          String   @default("")
+  /// random id from the screen: a retried request returns the first payment
+  clientRef     String   @unique
+  at            DateTime @default(now())
+
+  @@unique([branchId, number])
+  @@index([customerId])
+  @@index([employeeId, at])
+  @@index([shiftId])
 }
