@@ -42,8 +42,12 @@ export class SessionService {
   }
 
   /** Looks up the session behind a cookie; expired, idle or revoked sessions don't count. */
-  async resolve(req: Request): Promise<ActiveSession | null> {
-    const token = req.cookies?.[this.cookieName];
+  resolve(req: Request): Promise<ActiveSession | null> {
+    return this.resolveToken(req.cookies?.[this.cookieName]);
+  }
+
+  /** Same as resolve, from the raw cookie value (the tracking socket reads its own Cookie header). */
+  async resolveToken(token: unknown): Promise<ActiveSession | null> {
     if (typeof token !== "string" || token.length < 40 || token.length > 64) return null;
     const s = await this.db.session.findUnique({ where: { tokenHash: hashToken(token, this.env.SESSION_SECRET) } });
     const now = Date.now();

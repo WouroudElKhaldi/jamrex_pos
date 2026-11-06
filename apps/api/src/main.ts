@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import { WsAdapter } from "@nestjs/platform-ws";
 import path from "node:path";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
@@ -50,6 +51,8 @@ async function bootstrap(): Promise<void> {
     methods: ["GET", "POST", "PUT", "DELETE"],
   });
   app.enableShutdownHooks();
+  // live van tracking (/api/vans/socket): plain WebSockets on the same port, so Caddy and Vite proxy it like /api
+  app.useWebSocketAdapter(new WsAdapter(app));
 
   await app.listen(env.PORT, env.HOST);
   new Logger("Bootstrap").log(`API listening on ${env.HOST}:${env.PORT}`);
