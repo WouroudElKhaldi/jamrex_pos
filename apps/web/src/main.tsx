@@ -42,6 +42,7 @@ import { AccountsPage } from "./features/finance/AccountsPage";
 import { StatementPage } from "./features/finance/StatementPage";
 import { LabelsPage } from "./features/labels/LabelsPage";
 import { SalesByItemPage } from "./features/reports/SalesByItemPage";
+import { SalesByLocationPage } from "./features/reports/SalesByLocationPage";
 import { BestSellersPage } from "./features/reports/BestSellersPage";
 import { StockHistoryPage } from "./features/reports/StockHistoryPage";
 import { TripPage } from "./features/vans/TripPage";
@@ -171,6 +172,7 @@ const router = createBrowserRouter([{ errorElement: <CrashPage />, children: [
               { path: "/finance/statement", element: <RequirePermission anyOf={["cash.safe", "reports.cash"]}><StatementPage /></RequirePermission> },
               { path: "/labels", element: <RequirePermission anyOf={["labels.print"]}><LabelsPage /></RequirePermission> },
               { path: "/reports/sales", element: <RequirePermission anyOf={["reports.sales"]}><SalesByItemPage /></RequirePermission> },
+              { path: "/reports/places", element: <RequirePermission anyOf={["reports.sales"]}><SalesByLocationPage /></RequirePermission> },
               { path: "/reports/best-sellers", element: <RequirePermission anyOf={["reports.sales"]}><BestSellersPage /></RequirePermission> },
               { path: "/reports/stock-history", element: <RequirePermission anyOf={["reports.stock"]}><StockHistoryPage /></RequirePermission> },
               { path: "/trip", element: <RequirePermission anyOf={["vans.track_self"]}><TripPage /></RequirePermission> },

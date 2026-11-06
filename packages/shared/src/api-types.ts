@@ -689,6 +689,38 @@ export interface ItemSalesReportDto {
   showsMargin: boolean;
 }
 
+/** Sales per place they were made: the shop floor, each van, any other location. */
+export interface LocationSalesRowDto {
+  /** null: sales made before places were recorded */
+  locationId: string | null;
+  nameAr: string;
+  nameEn: string;
+  kind: "BACKROOM" | "FLOOR" | "VAN" | "OTHER" | null;
+  /** the rep whose van it is */
+  repName: string | null;
+  receipts: number;
+  /** base units sold, less returned */
+  pieces: number;
+  /** different items sold */
+  products: number;
+  sales: number;
+  returns: number;
+  net: number;
+  /** left on customers' accounts at the sale (net of returns to account) */
+  onAccount: number;
+  /** cost of what was sold, milli-minor units; only for people who may see margin */
+  costMilli?: number;
+}
+export interface LocationSalesReportDto {
+  from: string;
+  to: string;
+  rows: LocationSalesRowDto[];
+  totals: Omit<LocationSalesRowDto, "locationId" | "nameAr" | "nameEn" | "kind" | "repName">;
+  /** net sales per day of the period, every day listed */
+  days: { day: string; net: number }[];
+  showsMargin: boolean;
+}
+
 export interface StockHistoryRowDto {
   itemId: string;
   code: string;

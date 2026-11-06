@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { DayReportDto, ItemSalesReportDto, ItemSalesRowDto, MarginMonthDto, ReportRangeQuery, StockHistoryRowDto } from "@pos/shared";
+import type { DayReportDto, ItemSalesReportDto, ItemSalesRowDto, LocationSalesReportDto, LocationSalesRowDto, MarginMonthDto, ReportRangeQuery, StockHistoryRowDto } from "@pos/shared";
 import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService } from "../../core/prisma/prisma.service";
@@ -181,6 +181,78 @@ export class ReportsService {
       const cost = Math.round(m.costMilli / 1000);
       return { month, sales: m.sales, returns: m.returns, net, cost, margin: net - cost, missingCost: m.missingCost };
     });
+  }
+
+  /**
+   * Sales per place they were made (shop floor, each van…), with returns taken off the place of
+   * the sale they came back from, and every day's net for the trend.
+   */
+  async locations(q: ReportRangeQuery): Promise<LocationSalesReportDto> {
+    const branchId = this.branch();
+    const showsMargin = !!RequestContextStore.get().permissions?.["reports.margin"];
+    const range = { gte: dayStart(q.from), lt: dayAfter(q.to) };
+    const [sales, returns, places] = await Promise.all([
+      this.db.sale.findMany({ where: { branchId, at: range, voids: { none: {} } }, select: { id: true, at: true, locationId: true, total: true, creditAmount: true, lines: { select: { itemId: true, qty: true, qtyBase: true, unitCostMilli: true } } } }),
+      this.db.saleReturn.findMany({ where: { branchId, at: range }, select: { saleId: true, at: true, total: true, creditAmount: true, lines: { select: { saleLineId: true, qty: true, qtyBase: true } } } }),
+      this.db.location.findMany({ where: { branchId } }),
+    ]);
+    // a return counts against the place of the sale it came back from
+    const origin = new Map((await this.db.sale.findMany({ where: { id: { in: [...new Set(returns.map((r) => r.saleId))] } }, select: { id: true, locationId: true } })).map((s) => [s.id, s.locationId]));
+    const lineCost = new Map((await this.db.saleLine.findMany({ where: { id: { in: returns.flatMap((r) => r.lines.map((l) => l.saleLineId)) } }, select: { id: true, unitCostMilli: true } })).map((l) => [l.id, l.unitCostMilli]));
+    const reps = new Map((await this.db.employee.findMany({ where: { id: { in: places.flatMap((p) => (p.employeeId ? [p.employeeId] : [])) } }, select: { id: true, displayName: true } })).map((e) => [e.id, e.displayName]));
+    const placeOf = new Map(places.map((p) => [p.id, p]));
+
+    type Acc = LocationSalesRowDto & { items: Set<string>; costMilli: number };
+    const acc = new Map<string, Acc>();
+    const row = (locationId: string | null) => {
+      const key = locationId ?? "";
+      let r = acc.get(key);
+      if (!r) {
+        const p = locationId ? placeOf.get(locationId) : undefined;
+        acc.set(key, (r = { locationId, nameAr: p?.nameAr ?? "", nameEn: p?.nameEn ?? "", kind: p?.kind ?? null, repName: p?.employeeId ? (reps.get(p.employeeId) ?? null) : null, receipts: 0, pieces: 0, products: 0, sales: 0, returns: 0, net: 0, onAccount: 0, items: new Set(), costMilli: 0 }));
+      }
+      return r;
+    };
+    const days = new Map<string, number>();
+    for (let d = dayStart(q.from); d < dayAfter(q.to); d = new Date(d.getTime() + 86_400_000)) days.set(localDay(d), 0);
+    const addDay = (at: Date, n: number) => {
+      const k = localDay(at);
+      days.set(k, (days.get(k) ?? 0) + n);
+    };
+    for (const s of sales) {
+      const r = row(s.locationId);
+      r.receipts++;
+      r.sales += s.total;
+      r.onAccount += s.creditAmount;
+      addDay(s.at, s.total);
+      for (const l of s.lines) {
+        r.pieces += l.qty * l.qtyBase;
+        r.items.add(l.itemId);
+        r.costMilli += (l.unitCostMilli ?? 0) * l.qty * l.qtyBase;
+      }
+    }
+    for (const ret of returns) {
+      const r = row(origin.get(ret.saleId) ?? null);
+      r.returns += ret.total;
+      r.onAccount -= ret.creditAmount;
+      addDay(ret.at, -ret.total);
+      for (const l of ret.lines) {
+        r.pieces -= l.qty * l.qtyBase;
+        r.costMilli -= (lineCost.get(l.saleLineId) ?? 0) * l.qty * l.qtyBase;
+      }
+    }
+    const rows: LocationSalesRowDto[] = [...acc.values()]
+      .map(({ items, costMilli, ...r }) => ({ ...r, products: items.size, net: r.sales - r.returns, ...(showsMargin ? { costMilli } : {}) }))
+      .sort((a, b) => b.net - a.net);
+    const sum = (k: "receipts" | "pieces" | "products" | "sales" | "returns" | "net" | "onAccount") => rows.reduce((n, r) => n + r[k], 0);
+    return {
+      from: q.from,
+      to: q.to,
+      rows,
+      totals: { receipts: sum("receipts"), pieces: sum("pieces"), products: new Set(sales.flatMap((s) => s.lines.map((l) => l.itemId))).size, sales: sum("sales"), returns: sum("returns"), net: sum("net"), onAccount: sum("onAccount"), ...(showsMargin ? { costMilli: rows.reduce((n, r) => n + (r.costMilli ?? 0), 0) } : {}) },
+      days: [...days].map(([day, net]) => ({ day, net })).sort((a, b) => a.day.localeCompare(b.day)),
+      showsMargin,
+    };
   }
 
   async items(q: ReportRangeQuery): Promise<ItemSalesReportDto> {
