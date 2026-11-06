@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CashPlaceDto, ExpenseCategoryDto, ShiftDto } from "@pos/shared";
+import type { CashPlaceDto, ExpenseCategoryDto, ShiftDto, SupplierDto } from "@pos/shared";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useErrorText } from "@/lib/errors";
@@ -20,7 +20,7 @@ const COUNTED = new Set(["DRAWER", "SAFE"]);
  * Record money paid out from wherever it came from. The sources offered are only those the person
  * may pay from: their own open drawer, the safe, head office, bank, wallet, the owner's pocket.
  */
-export function PaymentSheet({ shift, places, onClose }: { shift: ShiftDto | null; places: CashPlaceDto[]; onClose(): void }) {
+export function PaymentSheet({ shift, places, supplier, onClose }: { shift: ShiftDto | null; places: CashPlaceDto[]; supplier?: SupplierDto; onClose(): void }) {
   const { t, pick } = useI18n();
   const { can } = useSession();
   const err = useErrorText();
@@ -44,22 +44,22 @@ export function PaymentSheet({ shift, places, onClose }: { shift: ShiftDto | nul
   const [currency, setCurrency] = useState(active.find((c) => !c.isBase)?.code ?? money.base?.code ?? "");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [payee, setPayee] = useState("");
+  const [payee, setPayee] = useState(supplier?.name ?? "");
   const [paidOn, setPaidOn] = useState(todayLocal());
   const [note, setNote] = useState("");
   const parsed = money.parse(amount, currency);
 
   const save = useMutation({
     mutationFn: () =>
-      api.post("/cash/expenses", { categoryId, currency, amount: parsed, cashPlaceId: placeId, payee, note, ...(counted ? {} : { paidOn }) }),
+      api.post("/cash/expenses", { categoryId, currency, amount: parsed, cashPlaceId: placeId, payee, note, ...(supplier ? { supplierId: supplier.id } : {}), ...(counted ? {} : { paidOn }) }),
     onSuccess: async () => {
-      await Promise.all(["shift", "cash-places", "expenses", "money-report"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      await Promise.all(["shift", "cash-places", "expenses", "money-report", "suppliers"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       toast("ok", t.app.saved);
       onClose();
     },
   });
 
-  const cats = (categories.data ?? []).filter((c) => c.active && (c.kind === "EXPENSE" || can("supplier.pay")));
+  const cats = (categories.data ?? []).filter((c) => c.active && (supplier ? c.kind === "GOODS" : c.kind === "EXPENSE" || can("supplier.pay")));
   const group = (kind: "EXPENSE" | "GOODS") => cats.filter((c) => c.kind === kind);
   const failure = save.error ? [err.message(save.error), err.field(save.error, "cashPlaceId"), err.field(save.error, "paidOn"), err.field(save.error, "categoryId")].filter(Boolean).join(" · ") : null;
 
@@ -67,7 +67,7 @@ export function PaymentSheet({ shift, places, onClose }: { shift: ShiftDto | nul
     <Sheet
       open
       onClose={onClose}
-      title={t.payments.addTitle}
+      title={supplier ? `${t.suppliers.pay} · ${supplier.name}` : t.payments.addTitle}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -81,6 +81,7 @@ export function PaymentSheet({ shift, places, onClose }: { shift: ShiftDto | nul
     >
       <div className="flex flex-col gap-5">
         {failure && <Alert>{failure}</Alert>}
+        {supplier && <p className="text-sm text-ink-2">{t.suppliers.payHint}</p>}
 
         <div>
           <p className="mb-2 text-sm font-medium text-ink">{t.payments.from}</p>
@@ -137,7 +138,7 @@ export function PaymentSheet({ shift, places, onClose }: { shift: ShiftDto | nul
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={`${t.payments.payee} (${t.app.optional})`} hint={t.payments.payeeHint}>
-            {(p) => <Input {...p} value={payee} onChange={(e) => setPayee(e.target.value)} />}
+            {(p) => <Input {...p} value={payee} onChange={(e) => setPayee(e.target.value)} disabled={!!supplier} />}
           </Field>
           <Field label={t.payments.paidOn} hint={counted ? t.payments.paidOnHint : undefined}>
             {(p) => <Input {...p} type="date" value={counted ? todayLocal() : paidOn} max={todayLocal()} disabled={counted} onChange={(e) => setPaidOn(e.target.value)} dir="ltr" />}

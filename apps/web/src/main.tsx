@@ -50,6 +50,8 @@ import { TripPathPage } from "./features/vans/TripPathPage";
 import { CustomersPage } from "./features/customers/CustomersPage";
 import { CustomerPage } from "./features/customers/CustomerPage";
 import { ReceivablesPage } from "./features/customers/ReceivablesPage";
+import { SuppliersPage } from "./features/suppliers/SuppliersPage";
+import { SupplierPage } from "./features/suppliers/SupplierPage";
 import { AppLayout } from "./features/mobile/AppLayout";
 import { HomePage } from "./features/mobile/HomePage";
 import { AppSellPage } from "./features/mobile/AppSellPage";
@@ -117,6 +119,8 @@ const router = createBrowserRouter([{ errorElement: <CrashPage />, children: [
               { index: true, element: <Landing /> },
               { path: "/customers", element: <RequirePermission anyOf={["customers.view"]}><CustomersPage /></RequirePermission> },
               { path: "/customers/:id", element: <RequirePermission anyOf={["customers.view"]}><CustomerPage /></RequirePermission> },
+              { path: "/suppliers", element: <RequirePermission anyOf={["suppliers.manage", "supplier.pay"]}><SuppliersPage /></RequirePermission> },
+              { path: "/suppliers/:id", element: <RequirePermission anyOf={["suppliers.manage", "supplier.pay"]}><SupplierPage /></RequirePermission> },
               { path: "/reports/receivables", element: <RequirePermission anyOf={["customers.view"]}><ReceivablesPage /></RequirePermission> },
               { path: "/staff", element: <RequirePermission anyOf={["staff.view"]}><StaffPage /></RequirePermission> },
               { path: "/roles", element: <RequirePermission anyOf={["staff.view", "roles.manage"]}><RolesPage /></RequirePermission> },

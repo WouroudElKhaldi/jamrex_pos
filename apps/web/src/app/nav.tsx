@@ -164,7 +164,7 @@ export function useNav(): NavSection[] {
       title: m.sections.people,
       items: [
         { to: "/customers", label: m.customers, icon: <UsersRound className={i} />, anyOf: ["customers.view"] },
-        { to: "/suppliers", label: m.suppliers, icon: <Truck className={i} />, soon: 2 },
+        { to: "/suppliers", label: m.suppliers, icon: <Truck className={i} />, anyOf: ["suppliers.manage", "supplier.pay"] },
         { to: "/settings/branches", label: m.branches, icon: <Building2 className={i} />, anyOf: ["branches.manage"] },
         { to: "/settings/locations", label: m.locations, icon: <MapPin className={i} />, anyOf: ["branches.manage", "stock.view"] },
       ],
