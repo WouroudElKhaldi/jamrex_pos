@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import type { Prisma, Sale, SaleLine, SaleReturn, SaleReturnLine, SaleVoid } from "@prisma/client";
 import {
@@ -222,12 +223,36 @@ export class SalesService {
       // ── stock leaves the shop floor: cartons from sealed stock when there is some ──
       const floor = await tx.location.findFirst({ where: { branchId, isSalesDefault: true, active: true } });
       if (!floor) throw new AppError("conflict", { _: ["no_sales_location"] });
+      // Singles come from loose stock; when there aren't enough loose, sealed cartons are opened
+      // (a REPACK pair inside this sale, so a void puts the cartons back too).
       const moves: MoveSpec[] = [];
+      const pending = new Map<string, number>(); // `${itemId}:${form}` → units already moved in this sale
+      const have = async (itemId: string, form: "SEALED" | "LOOSE") => (await this.stock.onHand(tx, { itemId, locationId: floor.id, form })) + (pending.get(`${itemId}:${form}`) ?? 0);
+      const move = (itemId: string, form: "SEALED" | "LOOSE", qtyBase: number, kind: "SALE" | "REPACK", groupId?: string) => {
+        pending.set(`${itemId}:${form}`, (pending.get(`${itemId}:${form}`) ?? 0) + qtyBase);
+        moves.push({ branchId, locationId: floor.id, itemId, form, qtyBase, kind, unitCostMilli: costs.get(itemId) ?? null, refType: "sale", refId: sale.id, ...(groupId ? { groupId } : {}) });
+      };
+      const cartonSize = new Map<string, number>();
+      for (const p of await tx.pack.findMany({ where: { itemId: { in: lines.map((l) => l.pack.itemId) }, active: true, qtyBase: { gt: 1 } } }))
+        cartonSize.set(p.itemId, Math.min(cartonSize.get(p.itemId) ?? Infinity, p.qtyBase));
       for (const l of lines) {
         if (!l.pack.item.trackStock) continue;
+        const itemId = l.pack.itemId;
         const units = l.qty * l.pack.qtyBase;
-        const sealedOk = l.pack.qtyBase > 1 && (await this.stock.onHand(tx, { itemId: l.pack.itemId, locationId: floor.id, form: "SEALED" })) >= units;
-        moves.push({ branchId, locationId: floor.id, itemId: l.pack.itemId, form: sealedOk ? "SEALED" : "LOOSE", qtyBase: -units, kind: "SALE", unitCostMilli: costs.get(l.pack.itemId) ?? null, refType: "sale", refId: sale.id });
+        const sealed = await have(itemId, "SEALED");
+        if (l.pack.qtyBase > 1 && sealed >= units) {
+          move(itemId, "SEALED", -units, "SALE");
+          continue;
+        }
+        const size = cartonSize.get(itemId);
+        const short = units - Math.max(0, await have(itemId, "LOOSE"));
+        if (size && short > 0 && sealed >= size) {
+          const open = Math.min(Math.ceil(short / size), Math.floor(sealed / size)) * size;
+          const groupId = randomUUID();
+          move(itemId, "SEALED", -open, "REPACK", groupId);
+          move(itemId, "LOOSE", open, "REPACK", groupId);
+        }
+        move(itemId, "LOOSE", -units, "SALE");
       }
       // a sale is never blocked by a wrong count; the negative shows on the stock screen
       if (moves.length) await this.stock.post(tx, moves, { allowNegative: true });
