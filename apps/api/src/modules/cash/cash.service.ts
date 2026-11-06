@@ -426,6 +426,11 @@ export class CashService {
       if (from.kind === "DRAWER" && from.id !== shift?.cashPlaceId && !g["cash.safe"]) throw new AppError("forbidden", { fromPlaceId: ["not_your_drawer"] });
       if (from.kind === "DRAWER" && !g["cash.transfer"] && !g["cash.safe"]) throw new AppError("forbidden");
       if (from.kind === "SAFE" && !g["cash.safe"]) throw new AppError("forbidden", { fromPlaceId: ["safe_permission"] });
+      // bank, wallet and owner money moves only with both the safe and the other-sources rights
+      if ((from.kind === "BANK" || from.kind === "WALLET" || from.kind === "OWNER") && !(g["cash.safe"] && g["cash.pay_other"]))
+        throw new AppError("forbidden", { fromPlaceId: ["source_permission"] });
+      // without the safe right, a drawer's takings can only go to the safe (the hand-over)
+      if (from.kind === "DRAWER" && !g["cash.safe"] && to.kind !== "SAFE") throw new AppError("forbidden", { toPlaceId: ["safe_only"] });
       if (to.kind === "HEAD_OFFICE" && !g["cash.head_office"]) throw new AppError("forbidden", { toPlaceId: ["head_office_permission"] });
 
       const rate = await this.rates.rateFor(input.currency, tx);
