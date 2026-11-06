@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
 import { fromBase, includedTax, roundToStep, type SaleDto } from "@pos/shared";
@@ -7,7 +7,8 @@ import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Button } from "@/ui/controls";
-import { Sheet } from "@/ui/layout";
+import { Alert, Sheet } from "@/ui/layout";
+import { printDirect, usePrinter } from "@/lib/printer";
 import { pricedCurrencies } from "./cart";
 
 const PX_PER_MM = 96 / 25.4;
@@ -30,11 +31,39 @@ function printAtLength(paper: HTMLElement | null, widthMm: number) {
  * under <body>, because anything inside the sheet would be cut off at the sheet's edge.
  * `copy` marks a reprint so it can never pass as a second original; `gift` leaves out every price.
  */
-export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sale: SaleDto; onClose(): void; copy?: boolean; gift?: boolean }) {
+export function ReceiptView({ sale, onClose, copy = false, gift = false, auto = false }: { sale: SaleDto; onClose(): void; copy?: boolean; gift?: boolean; auto?: boolean }) {
   const { t, f } = useI18n();
   const { receipt, docNo } = useDocuments();
+  const printer = usePrinter();
   const paper = useRef<HTMLDivElement>(null);
   const widthMm = Number(receipt.paper);
+  const [printing, setPrinting] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  /** On the direct printer when this device has one, otherwise the print window. A new cash sale opens the drawer. */
+  const print = async (fresh = false) => {
+    if (printer.method === "browser") return printAtLength(paper.current, widthMm);
+    setPrinting(true);
+    setFailed(false);
+    try {
+      await document.fonts.ready;
+      await printDirect(paper.current!, { drawer: fresh && Object.keys(sale.tendered).length > 0 });
+    } catch {
+      setFailed(true);
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  // a sale just paid: print by itself if this device is set to
+  const printed = useRef(false);
+  useEffect(() => {
+    if (!auto || !printer.auto || printed.current) return;
+    printed.current = true;
+    const id = setTimeout(() => void print(true), 150);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -51,7 +80,7 @@ export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sal
       title={f(t.sell.receiptNo, { n: docNo("sale", sale.number) })}
       footer={
         <>
-          <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => printAtLength(paper.current, widthMm)}>
+          <Button variant="secondary" icon={<Printer className="size-4" />} loading={printing} onClick={() => void print()}>
             {t.sell.print}
           </Button>
           <Button size="lg" onClick={onClose} autoFocus>
@@ -60,6 +89,14 @@ export function ReceiptView({ sale, onClose, copy = false, gift = false }: { sal
         </>
       }
     >
+      {failed && (
+        <div className="mb-3">
+          <Alert>
+            {t.devices.printFailed}{" "}
+            <button className="font-semibold underline" onClick={() => printAtLength(paper.current, widthMm)}>{t.devices.usePrintWindow}</button>
+          </Alert>
+        </div>
+      )}
       <div className="mx-auto max-w-full rounded-md bg-white px-[4mm] py-[5mm] shadow-[var(--shadow-card)] ring-1 ring-line" style={{ width: `${widthMm}mm` }}>
         <ReceiptPaper sale={sale} copy={copy} gift={gift} />
       </div>

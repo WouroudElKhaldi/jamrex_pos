@@ -204,7 +204,7 @@ export function AppSellPage() {
           }}
         />
       )}
-      {receipt && <ReceiptView sale={receipt} onClose={() => setReceipt(null)} />}
+      {receipt && <ReceiptView sale={receipt} auto onClose={() => setReceipt(null)} />}
     </div>
   );
 }
