@@ -3,12 +3,15 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma, Sale, SaleLine, SaleReturn, SaleReturnLine, SaleVoid } from "@prisma/client";
 import {
   asBase,
+  creditRoom,
   effectiveDiscountBp,
   priceCart,
   roundingToMilli,
   settle,
   withinLimit,
   type HeldSaleDto,
+  type MyDayDto,
+  type MyStockDto,
   type PriceListKey,
   type HoldInput,
   type PricedCurrency,
@@ -26,12 +29,21 @@ import { AuditService } from "../audit/audit.service";
 import { CashLedger } from "../cash/cash.ledger";
 import { dayAfter, dayStart } from "../cash/cash.service";
 import { CatalogueRepo, RETAIL_LIST, WHOLESALE_LIST } from "../catalogue/catalogue.repo";
-import { RatesService } from "../rates/rates.service";
+import { DebtLedger } from "../customers/debt.ledger";
+import { PushService } from "../push/push.service";
+import { RatesService, localDay } from "../rates/rates.service";
 import { StockLedger, type MoveSpec } from "../stock/stock.ledger";
 
 type SaleRow = Sale & { lines: SaleLine[]; voids: SaleVoid[] };
 type ReturnRow = SaleReturn & { lines: SaleReturnLine[] };
 const asRecord = (j: Prisma.JsonValue): Record<string, number> => (j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, number>) : {});
+
+/** Internal: the sale went over the customer's limit. Rolls back, then the manager is told. */
+class CreditRefused extends Error {
+  constructor(readonly customer: string) {
+    super("credit_limit");
+  }
+}
 
 @Injectable()
 export class SalesService {
@@ -43,6 +55,8 @@ export class SalesService {
     private readonly rates: RatesService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly debts: DebtLedger,
+    private readonly push: PushService,
   ) {}
 
   private ctx() {
@@ -67,6 +81,8 @@ export class SalesService {
       shiftId: s.shiftId,
       employeeName: s.employeeName,
       customerName: s.customerName,
+      customerId: s.customerId,
+      creditAmount: s.creditAmount,
       priceList: s.priceListId === WHOLESALE_LIST ? "wholesale" : "retail",
       lines: s.lines.map((l) => ({
         id: l.id,
@@ -156,6 +172,12 @@ export class SalesService {
     const wholesale = input.priceList === "wholesale";
     if (wholesale && g["sell.wholesale_price"] === undefined) throw new AppError("forbidden", { priceList: ["no_wholesale_permission"] });
 
+    const credit = input.creditAmount;
+    if (credit > 0) {
+      if (g["sell.credit"] === undefined) throw new AppError("forbidden", { creditAmount: ["no_credit_permission"] });
+      if (!withinLimit(g["sell.credit"], credit)) throw new AppError("limit_exceeded", { creditAmount: ["credit_over_own_limit"] });
+    }
+
     const id = await this.db.write(async (tx) => {
       const shift = await tx.shift.findFirst({ where: { employeeId: actor.employeeId, status: "OPEN", branchId } });
       if (!shift) throw new AppError("conflict", { _: ["no_open_shift"] });
@@ -180,16 +202,23 @@ export class SalesService {
       if (cart.discount > 0 && !withinLimit(g["sell.discount"], effectiveDiscountBp(cart))) throw new AppError("limit_exceeded", { discountBp: ["discount_over_limit"] });
       if (cart.total !== input.expectedTotal) throw new AppError("conflict", { _: ["price_changed"] });
 
-      // ── settle the payment at the frozen rates ──
+      // ── the customer's account: serializable, so two sales can't both slip under the limit ──
+      const customer = input.customerId ? await this.debts.customer(tx, input.customerId, branchId) : null;
+      if (customer && !customer.active) throw new AppError("validation_failed", { customerId: ["customer_inactive"] });
+      if (customer && credit > 0 && credit > creditRoom(customer.creditLimit, await this.debts.balance(tx, customer.id)))
+        throw new CreditRefused(customer.name);
+
+      // ── settle what's paid now at the frozen rates; the rest stays on the account ──
       const { base, all } = await this.pricedCurrencies(tx);
       for (const code of Object.keys(input.tendered)) if (!all.some((c) => c.code === code)) throw new AppError("validation_failed", { tendered: ["unknown_currency"] });
-      const result = settle({ totalBase: cart.total, baseCode: base.code, baseMinorUnits: base.minorUnits, currencies: all, tendered: input.tendered, changeKind: input.changeKind });
+      const result = settle({ totalBase: cart.total - credit, baseCode: base.code, baseMinorUnits: base.minorUnits, currencies: all, tendered: input.tendered, changeKind: input.changeKind });
       if (!result.ok) throw new AppError("validation_failed", { tendered: [result.reason] });
       const rates = Object.fromEntries(all.filter((c) => c.code !== base.code).map((c) => [c.code, c.perBaseMajor]));
       const tendered = Object.fromEntries(Object.entries(input.tendered).filter(([, n]) => n > 0));
 
       // ── the sale and its lines, prices and costs frozen ──
       const costs = await this.catalogue.currentCosts([...new Set(lines.map((l) => l.pack.itemId))], tx);
+      const place = await this.stock.salesLocation(tx, branchId, actor.employeeId);
       const number = await nextNumber(tx, "sale", branchId);
       const sale = await tx.sale.create({
         data: {
@@ -200,7 +229,10 @@ export class SalesService {
           cashPlaceId: shift.cashPlaceId,
           employeeId: actor.employeeId,
           employeeName: actor.displayName,
-          customerName: input.customerName ?? "",
+          customerName: customer?.name ?? input.customerName ?? "",
+          customerId: customer?.id ?? null,
+          locationId: place.id,
+          creditAmount: credit,
           priceListId: wholesale ? WHOLESALE_LIST : RETAIL_LIST,
           subtotal: cart.subtotal,
           discount: cart.discount,
@@ -227,17 +259,15 @@ export class SalesService {
         },
       });
 
-      // ── stock leaves the shop floor: cartons from sealed stock when there is some ──
-      const floor = await tx.location.findFirst({ where: { branchId, isSalesDefault: true, active: true } });
-      if (!floor) throw new AppError("conflict", { _: ["no_sales_location"] });
+      // ── stock leaves the shop floor or the rep's van: cartons from sealed stock when there is some ──
       // Singles come from loose stock; when there aren't enough loose, sealed cartons are opened
       // (a REPACK pair inside this sale, so a void puts the cartons back too).
       const moves: MoveSpec[] = [];
       const pending = new Map<string, number>(); // `${itemId}:${form}` → units already moved in this sale
-      const have = async (itemId: string, form: "SEALED" | "LOOSE") => (await this.stock.onHand(tx, { itemId, locationId: floor.id, form })) + (pending.get(`${itemId}:${form}`) ?? 0);
+      const have = async (itemId: string, form: "SEALED" | "LOOSE") => (await this.stock.onHand(tx, { itemId, locationId: place.id, form })) + (pending.get(`${itemId}:${form}`) ?? 0);
       const move = (itemId: string, form: "SEALED" | "LOOSE", qtyBase: number, kind: "SALE" | "REPACK", groupId?: string) => {
         pending.set(`${itemId}:${form}`, (pending.get(`${itemId}:${form}`) ?? 0) + qtyBase);
-        moves.push({ branchId, locationId: floor.id, itemId, form, qtyBase, kind, unitCostMilli: costs.get(itemId) ?? null, refType: "sale", refId: sale.id, ...(groupId ? { groupId } : {}) });
+        moves.push({ branchId, locationId: place.id, itemId, form, qtyBase, kind, unitCostMilli: costs.get(itemId) ?? null, refType: "sale", refId: sale.id, ...(groupId ? { groupId } : {}) });
       };
       const cartonSize = new Map<string, number>();
       for (const p of await tx.pack.findMany({ where: { itemId: { in: lines.map((l) => l.pack.itemId) }, active: true, qtyBase: { gt: 1 } } }))
@@ -261,8 +291,9 @@ export class SalesService {
         }
         move(itemId, "LOOSE", -units, "SALE");
       }
-      // a sale is never blocked by a wrong count; the negative shows on the stock screen
-      if (moves.length) await this.stock.post(tx, moves, { allowNegative: true });
+      // a till sale is never blocked by a wrong count (the negative shows on the stock screen), but a
+      // van can't hand over what it isn't carrying
+      if (moves.length) await this.stock.post(tx, moves, { allowNegative: place.kind !== "VAN" });
 
       // ── cash in per currency, change out per currency ──
       const rateOf = (code: string) => all.find((c) => c.code === code)!.perBaseMajor;
@@ -275,10 +306,54 @@ export class SalesService {
         { allowNegative: true },
       );
 
-      await this.audit.record(tx, { action: "sale.create", entity: "sale", entityId: sale.id, summary: `Sale #${number}: ${cart.total} (${lines.length} line(s))` });
+      if (customer && credit > 0) await this.debts.post(tx, [{ branchId, customerId: customer.id, amount: credit, kind: "SALE", refType: "sale", refId: sale.id }]);
+
+      await this.audit.record(tx, { action: "sale.create", entity: "sale", entityId: sale.id, summary: `Sale #${number}: ${cart.total} (${lines.length} line(s))${credit ? `, ${credit} on account` : ""}` });
       return sale.id;
+    }).catch((e: unknown) => {
+      if (e instanceof CreditRefused) {
+        this.push.toPermission(branchId, ["customers.credit_limit"], { kind: "credit_refused", customer: e.customer, by: actor.displayName }, actor.employeeId);
+        throw new AppError("limit_exceeded", { creditAmount: ["credit_limit"] });
+      }
+      throw e;
     });
     return this.load(id);
+  }
+
+  // ───────────── the phone app ─────────────
+
+  /** What this person is carrying: their van, or the shop floor. */
+  async myStock(): Promise<MyStockDto> {
+    const { branchId, actor } = this.ctx();
+    const place = await this.stock.salesLocation(this.db, branchId, actor.employeeId);
+    const rows = await this.db.stockMove.groupBy({ by: ["itemId", "form"], where: { locationId: place.id }, _sum: { qtyBase: true } });
+    const levels: MyStockDto["levels"] = {};
+    for (const r of rows) {
+      const level = (levels[r.itemId] ??= { sealed: 0, loose: 0 });
+      if (r.form === "SEALED") level.sealed += r._sum.qtyBase ?? 0;
+      else level.loose += r._sum.qtyBase ?? 0;
+    }
+    return { location: { id: place.id, kind: place.kind, nameAr: place.nameAr, nameEn: place.nameEn }, levels };
+  }
+
+  /** This person's day, for the first screen of the phone app. Voided sales don't count. */
+  async myDay(): Promise<MyDayDto> {
+    const { branchId, actor } = this.ctx();
+    const today = localDay(new Date());
+    const at = { gte: dayStart(today), lt: dayAfter(today) };
+    const mine = { branchId, employeeId: actor.employeeId, at };
+    const [sales, collected, returns] = await Promise.all([
+      this.db.sale.findMany({ where: { ...mine, voids: { none: {} } }, select: { total: true, creditAmount: true } }),
+      this.db.debtPayment.aggregate({ where: mine, _sum: { amount: true } }),
+      this.db.saleReturn.aggregate({ where: mine, _sum: { total: true } }),
+    ]);
+    return {
+      sales: sales.length,
+      total: sales.reduce((n, s) => n + s.total, 0),
+      onCredit: sales.reduce((n, s) => n + s.creditAmount, 0),
+      collected: collected._sum.amount ?? 0,
+      returns: returns._sum.total ?? 0,
+    };
   }
 
   // ───────────── reading ─────────────
@@ -323,7 +398,7 @@ export class SalesService {
   async void(id: string, reason: string): Promise<SaleDto> {
     const { branchId } = this.ctx();
     const g = await this.grants();
-    await this.db.write(async (tx) => {
+    const voided = await this.db.write(async (tx) => {
       const s = await tx.sale.findUnique({ where: { id }, include: { voids: true } });
       if (!s || s.branchId !== branchId) throw new AppError("not_found");
       if (s.voids.length) throw new AppError("conflict", { _: ["already_voided"] });
@@ -343,10 +418,16 @@ export class SalesService {
         cashMoves.map((m) => ({ branchId: m.branchId, cashPlaceId: m.cashPlaceId, shiftId: m.shiftId, currency: m.currency, amount: -Number(m.amount), kind: "REFUND" as const, rateUsed: m.rateUsed, refType: "void", refId: s.id })),
         { allowNegative: true },
       );
+      // what was left on the customer's account comes off it again, and only that sale's share
+      if (s.customerId && s.creditAmount > 0)
+        await this.debts.post(tx, [{ branchId, customerId: s.customerId, amount: -s.creditAmount, kind: "VOID", refType: "void", refId: s.id, note: reason }]);
       const actor = RequestContextStore.get().actor!;
       await tx.saleVoid.create({ data: { saleId: s.id, reason, actorId: actor.employeeId, actorName: actor.displayName } });
       await this.audit.record(tx, { action: "sale.void", entity: "sale", entityId: s.id, summary: `Sale #${s.number} voided: ${reason}` });
+      return s;
     });
+    const by = RequestContextStore.get().actor!;
+    this.push.toPermission(branchId, ["reports.control"], { kind: "sale_void", number: voided.number, amount: await this.push.amount(voided.total), by: by.displayName }, by.employeeId);
     return this.load(id);
   }
 

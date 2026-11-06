@@ -8,6 +8,8 @@ import {
   voidInput,
   type HeldSaleDto,
   type HoldInput,
+  type MyDayDto,
+  type MyStockDto,
   type ReturnInput,
   type SaleReturnDto,
   type SaleDto,
@@ -52,6 +54,18 @@ export class SalesController {
   @Get("till")
   till(): Promise<TillStateDto> {
     return this.sales.tillState();
+  }
+
+  @RequirePermission("sell")
+  @Get("my-stock")
+  myStock(): Promise<MyStockDto> {
+    return this.sales.myStock();
+  }
+
+  @RequirePermission("sell")
+  @Get("my-day")
+  myDay(): Promise<MyDayDto> {
+    return this.sales.myDay();
   }
 
   /** A busy till makes many sales a minute; the general limit is raised for this route only. */

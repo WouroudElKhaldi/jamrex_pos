@@ -30,11 +30,12 @@ import { nextNumber } from "../../core/numbering";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
+import { PushService } from "../push/push.service";
 import { RatesService, localDay } from "../rates/rates.service";
 import { CashLedger } from "./cash.ledger";
 
 type Summary = Omit<ShiftCurrencySummary, "expected">;
-const EMPTY: Summary = { opening: 0, sales: 0, change: 0, refunds: 0, expenses: 0, otherIncome: 0, transfersIn: 0, transfersOut: 0, countDiff: 0 };
+const EMPTY: Summary = { opening: 0, sales: 0, change: 0, refunds: 0, expenses: 0, otherIncome: 0, debtPayments: 0, transfersIn: 0, transfersOut: 0, countDiff: 0 };
 
 @Injectable()
 export class CashService {
@@ -44,6 +45,7 @@ export class CashService {
     private readonly rates: RatesService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly push: PushService,
   ) {}
 
   // ───────────── helpers ─────────────
@@ -128,6 +130,7 @@ export class CashService {
         else if (m.kind === "REFUND") sum.refunds += n;
         else if (m.kind === "EXPENSE") sum.expenses += n;
         else if (m.kind === "OTHER_INCOME") sum.otherIncome += n;
+        else if (m.kind === "DEBT_PAYMENT") sum.debtPayments += n;
         else if (m.kind === "TRANSFER" && n >= 0) sum.transfersIn += n;
         else if (m.kind === "TRANSFER") sum.transfersOut += n;
         // the opening correction is already inside `opening`; the closing one isn't part of the shift's takings
@@ -212,7 +215,7 @@ export class CashService {
   async close(shiftId: string, input: CloseShiftInput): Promise<ShiftDto> {
     const { branchId, actor } = this.ctx();
     const g = await this.grants();
-    await this.db.write(async (tx) => {
+    const differences = await this.db.write(async (tx) => {
       const s = await tx.shift.findUnique({ where: { id: shiftId } });
       if (!s || s.branchId !== branchId) throw new AppError("not_found");
       if (s.status !== "OPEN") throw new AppError("conflict", { _: ["shift_closed"] });
@@ -231,7 +234,10 @@ export class CashService {
       }
       await tx.shift.update({ where: { id: s.id }, data: { status: "CLOSED", closedAt: new Date(), closedById: actor.employeeId, closedByName: actor.displayName } });
       await this.audit.record(tx, { action: "shift.close", entity: "shift", entityId: s.id, summary: `Shift #${s.number} closed · ${Object.entries(variances).map(([c, v]) => `${c} ${v >= 0 ? "+" : ""}${v}`).join(" ")}`, after: { counts: input.counts, variances } });
+      return Object.entries(variances).filter(([, v]) => v !== 0);
     });
+    if (differences.length)
+      this.push.toPermission(branchId, ["reports.cash"], { kind: "drawer_difference", by: actor.displayName, detail: differences.map(([c, v]) => `${c} ${v > 0 ? "+" : ""}${v}`).join(" · ") }, actor.employeeId);
     return this.shiftDto(await this.db.shift.findUniqueOrThrow({ where: { id: shiftId } }));
   }
 

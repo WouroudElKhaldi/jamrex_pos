@@ -17,6 +17,7 @@ import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService } from "../../core/prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
+import { PushService } from "../push/push.service";
 import { TrackingHub, type OpenTrip } from "./tracking.hub";
 
 /**
@@ -61,6 +62,7 @@ export class VansService implements OnModuleInit, OnModuleDestroy {
     private readonly db: PrismaService,
     private readonly audit: AuditService,
     private readonly hub: TrackingHub,
+    private readonly push: PushService,
   ) {}
 
   onModuleInit(): void {
@@ -204,6 +206,7 @@ export class VansService implements OnModuleInit, OnModuleDestroy {
     this.hub.cacheTrip(trip.id, openTrip(trip));
     const dto = this.tripDto(trip);
     this.hub.tripChanged(branchId, { t: "trip", trip: dto });
+    this.push.toPermission(branchId, ["vans.view_map"], { kind: "trip_started", by: actor.displayName, van: trip.van.name }, actor.employeeId);
     return dto;
   }
 
@@ -260,6 +263,7 @@ export class VansService implements OnModuleInit, OnModuleDestroy {
     if (last) await this.savePosition(id, last).catch(() => undefined);
     this.lastStored.delete(id);
     this.hub.tripEnded(openTrip(t));
+    this.push.toPermission(t.branchId, ["vans.view_map"], { kind: "trip_ended", by: t.employeeName, van: t.van.name }, actor.employeeId);
     return this.tripDto(ended);
   }
 

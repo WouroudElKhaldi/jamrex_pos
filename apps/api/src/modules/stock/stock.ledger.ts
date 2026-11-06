@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { Prisma, type StockForm, type StockMoveKind } from "@prisma/client";
+import { Prisma, type Location, type StockForm, type StockMoveKind } from "@prisma/client";
 import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import type { Tx } from "../../core/prisma/prisma.service";
@@ -26,6 +26,18 @@ export interface MoveSpec {
  */
 @Injectable()
 export class StockLedger {
+  /**
+   * Where this person's sales take stock from, and where their returns go back to: their van if
+   * they have one in this branch, otherwise the shop floor.
+   */
+  async salesLocation(tx: Tx, branchId: string, employeeId: string): Promise<Location> {
+    const van = await tx.location.findFirst({ where: { branchId, kind: "VAN", employeeId, active: true } });
+    if (van) return van;
+    const floor = await tx.location.findFirst({ where: { branchId, isSalesDefault: true, active: true } });
+    if (!floor) throw new AppError("conflict", { _: ["no_sales_location"] });
+    return floor;
+  }
+
   async onHand(tx: Tx, where: { itemId: string; locationId?: string; form?: StockForm; locationIds?: string[] }): Promise<number> {
     const r = await tx.stockMove.aggregate({
       _sum: { qtyBase: true },

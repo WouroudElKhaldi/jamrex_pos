@@ -76,13 +76,14 @@ export class ReportsService {
     });
     const cash: DayReportDto["cash"] = {};
     for (const m of moves) {
-      const c = (cash[m.currency] ??= { sales: 0, change: 0, refunds: 0, expenses: 0, otherIncome: 0, transfers: 0, differences: 0, net: 0 });
+      const c = (cash[m.currency] ??= { sales: 0, change: 0, refunds: 0, expenses: 0, otherIncome: 0, debtPayments: 0, transfers: 0, differences: 0, net: 0 });
       const n = Number(m._sum.amount ?? 0n);
       if (m.kind === "SALE") c.sales += n;
       else if (m.kind === "CHANGE") c.change += n;
       else if (m.kind === "REFUND") c.refunds += n;
       else if (m.kind === "EXPENSE" || m.kind === "SUPPLIER_PAYMENT") c.expenses += n;
       else if (m.kind === "OTHER_INCOME") c.otherIncome += n;
+      else if (m.kind === "DEBT_PAYMENT") c.debtPayments += n;
       else if (m.kind === "TRANSFER") c.transfers += n;
       else if (m.kind === "COUNT_DIFF") c.differences += n;
       c.net += n;

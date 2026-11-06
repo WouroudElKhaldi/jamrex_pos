@@ -27,6 +27,7 @@ import { nextNumber } from "../../core/numbering";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
+import { PushService } from "../push/push.service";
 import { CatalogueRepo } from "../catalogue/catalogue.repo";
 import { StockLedger } from "./stock.ledger";
 import { dayAfter, dayStart } from "../cash/cash.service";
@@ -61,6 +62,7 @@ export class StockService {
     private readonly catalogue: CatalogueRepo,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly push: PushService,
   ) {}
 
   // ───────────── context helpers ─────────────
@@ -289,8 +291,8 @@ export class StockService {
 
   /** Between two locations of this branch, or to another branch's location. Location changes; total doesn't. */
   async transfer(input: TransferInput): Promise<void> {
-    const { branchId } = this.ctx();
-    await this.db.write(async (tx) => {
+    const { branchId, actor } = this.ctx();
+    const load = await this.db.write(async (tx) => {
       await this.ownLocation(tx, input.fromLocationId, branchId);
       const to = await tx.location.findUnique({ where: { id: input.toLocationId } });
       if (!to || !to.active) throw new AppError("validation_failed", { toLocationId: ["unknown_location"] });
@@ -303,7 +305,9 @@ export class StockService {
         { branchId: to.branchId, locationId: to.id, itemId: i.id, form: input.form, qtyBase: input.qtyBase, kind: "TRANSFER", unitCostMilli: cost, note: input.note, groupId },
       ]);
       await this.audit.record(tx, { action: "stock.transfer", entity: "item", entityId: i.id, summary: `${i.nameEn}: ${input.qtyBase} → ${to.nameEn}`, after: input });
+      return to.kind === "VAN" && to.employeeId && to.employeeId !== actor.employeeId ? { rep: to.employeeId, item: i.nameAr } : null;
     });
+    if (load) this.push.toEmployee(load.rep, { kind: "van_loaded", item: load.item, qty: input.qtyBase });
   }
 
   /** N sealed cartons become N × size loose units in the same place. Form changes; total doesn't. */

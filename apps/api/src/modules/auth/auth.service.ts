@@ -82,6 +82,7 @@ export class AuthService {
       await this.sessions.revoke(tx, { id: actor.sessionId });
       await this.audit.record(tx, { action: "auth.logout", entity: "employee", entityId: actor.employeeId });
     });
+    await this.db.pushSubscription.deleteMany({ where: { sessionId: actor.sessionId } });
   }
 
   async me(): Promise<MeDto> {

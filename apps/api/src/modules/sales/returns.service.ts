@@ -9,6 +9,7 @@ import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { CashLedger } from "../cash/cash.ledger";
 import { CatalogueRepo } from "../catalogue/catalogue.repo";
+import { DebtLedger } from "../customers/debt.ledger";
 import { RatesService } from "../rates/rates.service";
 import { StockLedger, type MoveSpec } from "../stock/stock.ledger";
 
@@ -30,6 +31,7 @@ export class ReturnsService {
     private readonly rates: RatesService,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly debts: DebtLedger,
   ) {}
 
   private toDto(r: SaleReturn & { lines: SaleReturnLine[] }, saleNumber: number, names: Map<string, { nameAr: string; nameEn: string }>): SaleReturnDto {
@@ -42,6 +44,7 @@ export class ReturnsService {
       employeeName: r.employeeName,
       reason: r.reason,
       total: r.total,
+      creditAmount: r.creditAmount,
       refund: asRecord(r.refund),
       rates: asRecord(r.rates),
       roundingMilli: r.roundingMilli,
@@ -91,15 +94,24 @@ export class ReturnsService {
       const total = lines.reduce((n, l) => n + l.amount, 0);
       if (!withinLimit(g["sell.return"], total)) throw new AppError("limit_exceeded");
 
+      // ── goods bought on account come off the debt first; only the rest is paid back ──
+      let offDebt = 0;
+      if (sale.customerId && sale.creditAmount > 0) {
+        const earlier = await tx.saleReturn.aggregate({ where: { saleId: sale.id }, _sum: { creditAmount: true } });
+        const stillOnAccount = sale.creditAmount - (earlier._sum.creditAmount ?? 0);
+        offDebt = Math.max(0, Math.min(total, stillOnAccount, await this.debts.balance(tx, sale.customerId)));
+      }
+      const cashBack = total - offDebt;
+
       // ── refund in the chosen currency at today's rate, rounded to a banknote ──
       const currency = await tx.currency.findUnique({ where: { code: input.refundCurrency } });
       const base = await tx.currency.findFirstOrThrow({ where: { isBase: true } });
       if (!currency || !currency.active) throw new AppError("validation_failed", { refundCurrency: ["unknown_currency"] });
       const rate = await this.rates.rateFor(currency.code, tx);
       const priced = { code: currency.code, minorUnits: currency.minorUnits, roundingStep: currency.roundingStep, perBaseMajor: rate };
-      const refundAmount = roundToStep(fromBase(total, priced, base.minorUnits), currency.roundingStep, "nearest");
+      const refundAmount = roundToStep(fromBase(cashBack, priced, base.minorUnits), currency.roundingStep, "nearest");
       // rounding = value the shop keeps (+) or gives away (−) compared with the exact refund
-      const rounding = Fraction.of(total).sub(toBase(refundAmount, priced, base.minorUnits));
+      const rounding = Fraction.of(cashBack).sub(toBase(refundAmount, priced, base.minorUnits));
 
       const number = await nextNumber(tx, "return", branchId);
       const ret = await tx.saleReturn.create({
@@ -113,6 +125,7 @@ export class ReturnsService {
           employeeName: actor.displayName,
           reason: input.reason,
           total,
+          creditAmount: offDebt,
           refund: refundAmount > 0 ? { [currency.code]: refundAmount } : {},
           rates: currency.isBase ? {} : { [currency.code]: rate },
           roundingMilli: roundingToMilli(rounding),
@@ -121,9 +134,8 @@ export class ReturnsService {
         },
       });
 
-      // ── stock: back on the shop floor; damaged goods are written off straight away ──
-      const floor = await tx.location.findFirst({ where: { branchId, isSalesDefault: true, active: true } });
-      if (!floor) throw new AppError("conflict", { _: ["no_sales_location"] });
+      // ── stock: back on the shop floor or the rep's van; damaged goods are written off straight away ──
+      const floor = await this.stock.salesLocation(tx, branchId, actor.employeeId);
       const costs = await this.catalogue.currentCosts([...new Set(lines.map((l) => l.sl.itemId))], tx);
       const moves: MoveSpec[] = [];
       for (const l of lines) {
@@ -142,6 +154,8 @@ export class ReturnsService {
           [{ branchId, cashPlaceId: shift.cashPlaceId, shiftId: shift.id, currency: currency.code, amount: -refundAmount, kind: "REFUND", rateUsed: rate, refType: "return", refId: ret.id, note: input.reason }],
           { allowNegative: true },
         );
+
+      if (offDebt > 0) await this.debts.post(tx, [{ branchId, customerId: sale.customerId!, amount: -offDebt, kind: "RETURN", refType: "return", refId: ret.id, note: input.reason }]);
 
       await this.audit.record(tx, { action: "sale.return", entity: "sale", entityId: sale.id, summary: `Return #${number} on sale #${sale.number}: ${total} (${refundAmount} ${currency.code})`, after: input });
       return ret.id;

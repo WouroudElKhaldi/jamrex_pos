@@ -44,6 +44,11 @@ import { TrackingGateway } from "./modules/vans/tracking.gateway";
 import { TrackingHub } from "./modules/vans/tracking.hub";
 import { VansController } from "./modules/vans/vans.controller";
 import { VansService } from "./modules/vans/vans.service";
+import { CustomersController } from "./modules/customers/customers.controller";
+import { CustomersService } from "./modules/customers/customers.service";
+import { DebtLedger } from "./modules/customers/debt.ledger";
+import { PushController } from "./modules/push/push.controller";
+import { PushService } from "./modules/push/push.service";
 
 @Module({
   imports: [
@@ -51,7 +56,7 @@ import { VansService } from "./modules/vans/vans.service";
     // general request ceiling per client; sensitive routes set their own tighter limits
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
   ],
-  controllers: [SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController],
+  controllers: [SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, PushController],
   providers: [
     { provide: ENV, useFactory: () => loadEnv() },
     AuditService,
@@ -77,6 +82,9 @@ import { VansService } from "./modules/vans/vans.service";
     TrackingHub,
     VansService,
     TrackingGateway,
+    PushService,
+    DebtLedger,
+    CustomersService,
     // order matters: rate limit → CSRF → authentication & permissions
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
