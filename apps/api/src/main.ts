@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import path from "node:path";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
@@ -27,6 +28,14 @@ async function bootstrap(): Promise<void> {
       hsts: env.COOKIE_SECURE ? { maxAge: 63072000, includeSubDomains: true } : false,
     }),
   );
+  // product photos: public (they are on the shelf anyway), images only, cached, never listed.
+  // Registered before the no-store rule so the browser may cache them.
+  app.use("/api/media", (req: { path: string }, res: { status(n: number): { end(): void } }, next: () => void) => {
+    if (!/^\/[\w/-]+\.(webp|jpe?g|png)$/i.test(req.path)) return res.status(404).end();
+    next();
+  });
+  app.useStaticAssets(path.resolve(env.MEDIA_DIR), { prefix: "/api/media/", index: false, dotfiles: "deny", maxAge: "30d" });
+  app.use("/api/media", (_req: unknown, res: { status(n: number): { end(): void } }) => res.status(404).end());
   app.use((_req: unknown, res: { setHeader(k: string, v: string): void }, next: () => void) => {
     res.setHeader("Cache-Control", "no-store");
     next();

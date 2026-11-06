@@ -6,6 +6,7 @@ dist/
 !.env.example
 dev/data/
 backups/
+media/
 deploy/.env
 *.log
 

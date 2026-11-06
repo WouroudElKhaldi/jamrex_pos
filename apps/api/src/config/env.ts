@@ -21,6 +21,8 @@ const schema = z.object({
   /** number of reverse proxies in front of the API (Caddy = 1) */
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
   BACKUP_DIR: z.string().default("./backups"),
+  /** product photos, served read-only at /api/media/* */
+  MEDIA_DIR: z.string().default("./media"),
 });
 
 export type Env = z.infer<typeof schema>;
