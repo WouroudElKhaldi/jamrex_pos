@@ -949,3 +949,83 @@ model SaleReturnLine {
 
   @@index([saleLineId])
 }
+
+// ───────────────────────── Vans & live tracking ─────────────────────────
+
+/// A delivery van of a branch. Never deleted: deactivated, so old trips keep their van.
+model Van {
+  id        String   @id @default(cuid())
+  branchId  String
+  name      String
+  /// number plate, optional
+  plate     String   @default("")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  trips VanTrip[]
+
+  @@index([branchId])
+}
+
+/// One drive: a distributor takes a van to a customer or place. The phone sends its position
+/// only while the trip is open (endedAt null). At most one open trip per van and per driver
+/// (partial unique indexes in the migration).
+model VanTrip {
+  id           String    @id @default(cuid())
+  branchId     String
+  vanId        String
+  employeeId   String
+  /// name at the time, so the history stays readable after renames
+  employeeName String
+  /// customer or place, free text (e.g. "سوبرماركت X، ببنين")
+  destination  String    @default("")
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime?
+  endedById    String?
+  endedByName  String?
+  van          Van       @relation(fields: [vanId], references: [id], onDelete: Restrict)
+
+  positions VanPosition[]
+
+  @@index([branchId, startedAt])
+  @@index([vanId, startedAt])
+  @@index([employeeId, startedAt])
+}
+
+/// APPEND-ONLY, with retention: rows can never be changed, and can only be deleted once they are
+/// older than 90 days (enforced by a trigger, see migration 20261106190000_vans).
+model VanPosition {
+  id       BigInt   @id @default(autoincrement())
+  tripId   String
+  /// when the phone took the fix
+  at       DateTime
+  /// when the server received it
+  savedAt  DateTime @default(now())
+  lat      Float
+  lng      Float
+  /// metres, as reported by the phone
+  accuracy Float?
+  /// metres per second
+  speed    Float?
+  /// degrees from north
+  heading  Float?
+  trip     VanTrip  @relation(fields: [tripId], references: [id], onDelete: Restrict)
+
+  @@index([tripId, at])
+  @@index([savedAt])
+}
+
+/// APPEND-ONLY. A distributor agreeing on screen to share their location during trips.
+/// The latest row for an employee with the current `version` counts.
+model TrackingConsent {
+  id         BigInt   @id @default(autoincrement())
+  employeeId String
+  /// version of the consent text shown (bump it to ask everyone again)
+  version    Int
+  at         DateTime @default(now())
+  ip         String   @default("")
+  userAgent  String   @default("")
+
+  @@index([employeeId, version])
+}
