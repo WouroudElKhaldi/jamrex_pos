@@ -14,7 +14,8 @@
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
-		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+		# geolocation: the distributor's phone shares its position during van trips (/trip)
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()"
 		Cross-Origin-Opener-Policy same-origin
 		X-Robots-Tag "noindex, nofollow"
 		-Server
