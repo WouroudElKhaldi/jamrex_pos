@@ -6,6 +6,9 @@ import { cn } from "@/lib/cn";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { Alert, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
+import { Pager, useClientList } from "@/ui/table";
+
+const NO_FILTERS: never[] = [];
 import { ReportActions, Tile, useReportFilters } from "./shared";
 
 /** margin in base minor units: net sales minus the frozen cost of what left */
@@ -21,6 +24,9 @@ export function SalesByItemPage() {
   const name = (r: ItemSalesRowDto) => (locale === "ar" ? r.nameAr : r.nameEn);
   const pct = (m: number | null, net: number) => (m === null || net === 0 ? "—" : `${((m / net) * 100).toFixed(1)}%`);
   const totalMargin = data?.showsMargin ? marginOf(data.totals.net, data.totals.costMilli) : null;
+  // the report's own filters choose the rows; the pager only decides which show on screen (printing shows all)
+  const { list } = useClientList({ rows, filters: NO_FILTERS });
+  const onPage = (i: number) => i >= (list.page - 1) * list.limit && i < list.page * list.limit;
   const missing = rows.some((r) => (r.missingCost ?? 0) > 0);
 
   const dp = money.base?.minorUnits ?? 2;
@@ -77,10 +83,10 @@ export function SalesByItemPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {rows.map((r) => {
+                  {rows.map((r, i) => {
                     const m = data.showsMargin ? marginOf(r.net, r.costMilli) : null;
                     return (
-                      <tr key={r.itemId}>
+                      <tr key={r.itemId} className={onPage(i) ? undefined : "hidden print:table-row"}>
                         <td className="px-4 py-2.5">
                           <p className="font-medium text-ink">{name(r)}</p>
                           <p className="text-xs text-ink-3" dir="ltr">{r.code}</p>
@@ -99,6 +105,7 @@ export function SalesByItemPage() {
                 </tbody>
               </table>
             </Card>
+            <div className="print:hidden"><Pager list={list} /></div>
           </>
         )}
       </div>

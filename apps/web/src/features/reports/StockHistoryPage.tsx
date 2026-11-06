@@ -6,6 +6,9 @@ import { cn } from "@/lib/cn";
 import { useI18n } from "@/i18n/i18n";
 import { Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 import { itemLabel } from "../inventory/shared";
+import { Pager, useClientList } from "@/ui/table";
+
+const NO_FILTERS: never[] = [];
 import { ReportActions, useReportFilters } from "./shared";
 
 const COLS = ["opening", "received", "sold", "returned", "adjusted", "closing"] as const;
@@ -16,6 +19,9 @@ export function StockHistoryPage() {
   const filters = useReportFilters();
   const report = useQuery({ queryKey: ["report-stock", filters.params.toString()], queryFn: () => api.get<StockHistoryRowDto[]>(`/reports/stock?${filters.params}`) });
   const rows = (report.data ?? []).map((r) => ({ ...r, label: itemLabel(r, locale) })).filter((r) => filters.matches({ nameAr: itemLabel(r, "ar"), nameEn: itemLabel(r, "en"), code: r.code }));
+  // the report's own filters choose the rows; the pager only decides which show on screen (printing shows all)
+  const { list } = useClientList({ rows, filters: NO_FILTERS });
+  const onPage = (i: number) => i >= (list.page - 1) * list.limit && i < list.page * list.limit;
   const totals = Object.fromEntries(COLS.map((c) => [c, rows.reduce((n, r) => n + r[c], 0)])) as Record<(typeof COLS)[number], number>;
   const head = { opening: t.itemReports.opening, received: t.itemReports.received, sold: t.itemReports.sold, returned: t.itemReports.returned, adjusted: t.itemReports.adjusted, closing: t.itemReports.closing };
   const cell = (c: (typeof COLS)[number], n: number) =>
@@ -49,8 +55,8 @@ export function StockHistoryPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.map((r) => (
-                  <tr key={r.itemId}>
+                {rows.map((r, i) => (
+                  <tr key={r.itemId} className={onPage(i) ? undefined : "hidden print:table-row"}>
                     <td className="px-4 py-2.5">
                       <p className="font-medium text-ink">{r.label}</p>
                       <p className="text-xs text-ink-3" dir="ltr">{r.code}</p>
@@ -75,6 +81,7 @@ export function StockHistoryPage() {
             </table>
           </Card>
         )}
+        <div className="print:hidden"><Pager list={list} /></div>
       </div>
     </>
   );
