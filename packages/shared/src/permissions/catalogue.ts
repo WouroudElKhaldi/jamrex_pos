@@ -115,6 +115,9 @@ export const PERMISSIONS = [
   p({ key: "rep.deliver", module: "field", ar: "تسليم طلبيات", en: "Record deliveries", phase: 3 }),
   p({ key: "rep.collect", module: "field", ar: "قبض من الزبائن", en: "Collect payments", phase: 3 }),
   p({ key: "rep.settle", module: "field", ar: "تسوية الموزّع", en: "Settle a rep's day", sensitive: true, phase: 3 }),
+  p({ key: "vans.manage", module: "field", ar: "إدارة الفانات", en: "Manage vans", phase: 1 }),
+  p({ key: "vans.track_self", module: "field", ar: "مشوار بالفان (مشاركة موقعي)", en: "Drive a van (share my location)", phase: 1 }),
+  p({ key: "vans.view_map", module: "field", ar: "خريطة الفانات المباشرة", en: "See the live van map", sensitive: true, phase: 1 }),
 
   // ── Reports ──
   p({ key: "reports.sales", module: "reports", ar: "تقارير المبيعات", en: "Sales reports", scoped: true, phase: 1 }),

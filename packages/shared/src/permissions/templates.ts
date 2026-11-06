@@ -112,6 +112,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     descriptionEn: "Orders, deliveries and collections",
     permissions: [
       { key: "rep.app" },
+      { key: "vans.track_self" },
       { key: "rep.deliver" },
       { key: "rep.collect" },
       { key: "customers.view" },

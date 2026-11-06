@@ -18,3 +18,4 @@ export * from "./money/sale.js";
 export * from "./schemas/sale.js";
 export * from "./text/code128.js";
 export * from "./text/sheet.js";
+export * from "./schemas/vans.js";
