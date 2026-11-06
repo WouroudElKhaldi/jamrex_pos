@@ -10,6 +10,7 @@ import { useI18n } from "@/i18n/i18n";
 import { Button, Field, Select } from "@/ui/controls";
 import { Alert, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 import { usePeriod, usePlaces } from "./shared";
+import { useMajor } from "@/ui/export";
 
 /** One account, one currency, a period: opening, every movement with its running balance, closing. */
 export function StatementPage() {
@@ -31,9 +32,21 @@ export function StatementPage() {
   });
   const fmt = (n: number) => money.format(n, cur);
 
+  const exMajor = useMajor();
+  const exportRows = () => {
+    const s = st.data;
+    if (!s) return [[t.finance.stTitle]];
+    return [
+      [t.exporting.date, t.finance.movement, t.finance.in, t.finance.out, t.finance.balance, t.exporting.by, t.exporting.note],
+      [period.from, t.finance.openingBal, null, null, exMajor(s.opening, cur), "", ""],
+      ...s.rows.map((r) => [dateTime(r.at), t.finance.moveKinds[r.kind as keyof typeof t.finance.moveKinds] ?? r.kind, r.amount > 0 ? exMajor(r.amount, cur) : null, r.amount < 0 ? exMajor(-r.amount, cur) : null, exMajor(r.balance, cur), r.actorName, r.note]),
+      [period.to, t.finance.closingBal, exMajor(s.moneyIn, cur), exMajor(s.moneyOut, cur), exMajor(s.closing, cur), "", ""],
+    ];
+  };
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.finance.stTitle}
         subtitle={t.finance.stSubtitle}
         actions={st.data && <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => window.print()}>{t.finance.print}</Button>}

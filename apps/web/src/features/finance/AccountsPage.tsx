@@ -13,6 +13,7 @@ import { Alert, Badge, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui
 import { useToast } from "@/ui/toast";
 import { useAmountForm } from "../cash/CashSheets";
 import { PLACE_ICON, usePlaces } from "./shared";
+import { useMajor } from "@/ui/export";
 
 type Draft = CashPlaceInput & { id?: string };
 
@@ -27,9 +28,15 @@ export function AccountsPage() {
   const canEdit = can("settings.manage");
   const currencies = money.currencies.filter((c) => c.active);
 
+  const exMajor = useMajor();
+  const exportRows = () => [
+    [t.finance.account, t.finance.kind, ...currencies.map((c) => `${t.finance.balance} ${c.code}`), t.exporting.active],
+    ...(places.data ?? []).map((p) => [pick(p), t.finance.kinds[p.kind], ...currencies.map((c) => exMajor(p.balances?.[c.code] ?? 0, c.code)), p.active ? t.exporting.yes : t.exporting.no]),
+  ];
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.finance.accountsTitle}
         subtitle={t.finance.accountsSubtitle}
         actions={canEdit && <Button icon={<Plus className="size-4" />} onClick={() => setDraft({ kind: "BANK", nameAr: "", nameEn: "", active: true })}>{t.finance.addPlace}</Button>}

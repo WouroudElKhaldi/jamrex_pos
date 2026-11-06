@@ -14,6 +14,7 @@ import { useToast } from "@/ui/toast";
 import { useAmountForm } from "../cash/CashSheets";
 import { incomeCategoriesQuery } from "./CategoriesPage";
 import { usePeriod, usePlaceName, usePlaces } from "./shared";
+import { useMajor } from "@/ui/export";
 
 const todayLocal = () => new Intl.DateTimeFormat("en-CA").format(new Date());
 const COUNTED = new Set(["DRAWER", "SAFE"]);
@@ -49,9 +50,18 @@ export function IncomePage() {
     return c ? pick(c) : t.finance.noCategory;
   };
 
+  const exMajor = useMajor();
+  const exportRows = () => [
+    [t.exporting.number, t.finance.receivedOn, t.finance.category, t.finance.payer, t.exporting.amount, t.exporting.currency, t.finance.into, t.exporting.by, t.exporting.note],
+    ...rows.map((r) => {
+      const c = categories.data?.find((x) => x.id === r.categoryId);
+      return [r.number, r.receivedAt.slice(0, 10), c ? pick(c) : t.finance.noCategory, r.payer, exMajor(r.amount, r.currency), r.currency, placeName(r.cashPlaceId), r.actorName, r.note];
+    }),
+  ];
+
   return (
     <>
-      <PageHeader title={t.finance.incomeTitle} subtitle={t.finance.incomeSubtitle} actions={<Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>{t.finance.addIncome}</Button>} />
+      <PageHeader exportRows={exportRows} title={t.finance.incomeTitle} subtitle={t.finance.incomeSubtitle} actions={<Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>{t.finance.addIncome}</Button>} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         {period.bar}
         <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="h-9 w-52" aria-label={t.finance.category}>

@@ -25,9 +25,15 @@ export function FinanceCategoriesPage() {
   const { t } = useI18n();
   const expense = useQuery(expenseCategoriesQuery);
   const income = useQuery(incomeCategoriesQuery);
+  const exportRows = () => [
+    [t.finance.kind, t.settings.nameAr, t.settings.nameEn, t.exporting.active],
+    ...(expense.data ?? []).map((c) => [t.finance.expenseCats, c.nameAr, c.nameEn, c.active ? t.exporting.yes : t.exporting.no]),
+    ...(income.data ?? []).map((c) => [t.finance.incomeCats, c.nameAr, c.nameEn, c.active ? t.exporting.yes : t.exporting.no]),
+  ];
+
   return (
     <>
-      <PageHeader title={t.finance.categoriesTitle} subtitle={t.finance.categoriesSubtitle} />
+      <PageHeader exportRows={exportRows} title={t.finance.categoriesTitle} subtitle={t.finance.categoriesSubtitle} />
       <div className="grid gap-6 lg:grid-cols-2">
         <List title={t.finance.expenseCats} path="/cash/expense-categories" queryKey="expense-categories" rows={expense.data} loading={expense.isPending} withKind />
         <List title={t.finance.incomeCats} path="/cash/income-categories" queryKey="income-categories" rows={income.data} loading={income.isPending} />

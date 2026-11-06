@@ -12,6 +12,7 @@ import { Alert, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout
 import { useToast } from "@/ui/toast";
 import { useAmountForm } from "../cash/CashSheets";
 import { usePeriod, usePlaceName, usePlaces } from "./shared";
+import { useMajor } from "@/ui/export";
 
 /** Money moved between places: takings to the safe, safe to head office, safe to bank… */
 export function MoneyTransfersPage() {
@@ -26,9 +27,15 @@ export function MoneyTransfersPage() {
   const transfers = useQuery({ queryKey: ["cash-transfers", period.from, period.to], queryFn: () => api.get<CashTransferDto[]>(`/cash/transfers?from=${period.from}&to=${period.to}`) });
   const rows = transfers.data ?? [];
 
+  const exMajor = useMajor();
+  const exportRows = () => [
+    [t.exporting.date, t.finance.from, t.finance.to, t.exporting.amount, t.exporting.currency, t.exporting.by, t.exporting.note],
+    ...rows.map((r) => [dateTime(r.at), placeName(r.fromPlaceId), placeName(r.toPlaceId), exMajor(r.amount, r.currency), r.currency, r.actorName, r.note]),
+  ];
+
   return (
     <>
-      <PageHeader title={t.finance.trTitle} subtitle={t.finance.trSubtitle} actions={<Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setAdding(true)}>{t.finance.newTransfer}</Button>} />
+      <PageHeader exportRows={exportRows} title={t.finance.trTitle} subtitle={t.finance.trSubtitle} actions={<Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setAdding(true)}>{t.finance.newTransfer}</Button>} />
       <div className="mb-4">{period.bar}</div>
       {transfers.isPending ? (
         <Spinner />
