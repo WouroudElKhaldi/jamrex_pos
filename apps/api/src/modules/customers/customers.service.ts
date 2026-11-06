@@ -61,7 +61,7 @@ export class CustomersService {
   }
 
   private toDto(c: Customer, balance: number): CustomerDto {
-    return { id: c.id, name: c.name, phone: c.phone, address: c.address, taxNumber: c.taxNumber, notes: c.notes, creditLimit: c.creditLimit, active: c.active, balance };
+    return { id: c.id, name: c.name, phone: c.phone, address: c.address, taxNumber: c.taxNumber, notes: c.notes, creditLimit: c.creditLimit, priceListId: c.priceListId, active: c.active, balance };
   }
 
   private async balances(ids: string[]): Promise<Map<string, number>> {
@@ -109,10 +109,15 @@ export class CustomersService {
     return normalizeSearch(`${input.name} ${input.phone}`);
   }
 
+  private async checkList(input: CustomerInput) {
+    if (input.priceListId && !(await this.db.priceList.findFirst({ where: { id: input.priceListId, active: true } }))) throw new AppError("validation_failed", { priceListId: ["unknown_price_list"] });
+  }
+
   async create(input: CustomerInput): Promise<CustomerDto> {
     const { branchId } = this.ctx();
     const g = await this.grants();
     if (input.creditLimit > 0 && g["customers.credit_limit"] === undefined) throw new AppError("forbidden", { creditLimit: ["no_credit_limit_permission"] });
+    await this.checkList(input);
     return this.db.write(async (tx) => {
       const c = await tx.customer.create({ data: { ...input, branchId, searchName: this.searchName(input) } });
       await this.audit.record(tx, { action: "customer.create", entity: "customer", entityId: c.id, summary: c.name, after: input });
@@ -123,6 +128,7 @@ export class CustomersService {
   async update(id: string, input: CustomerInput): Promise<CustomerDto> {
     const { branchId } = this.ctx();
     const g = await this.grants();
+    await this.checkList(input);
     return this.db.write(async (tx) => {
       const before = await this.debts.customer(tx, id, branchId);
       if (input.creditLimit !== before.creditLimit && g["customers.credit_limit"] === undefined) throw new AppError("forbidden", { creditLimit: ["no_credit_limit_permission"] });

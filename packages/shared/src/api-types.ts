@@ -585,7 +585,50 @@ export interface HeldSaleDto {
   priceList: PriceListKey;
 }
 
-export type PriceListKey = "retail" | "wholesale";
+/** a price list's id: "retail", "wholesale" or one the shop added */
+export type PriceListKey = string;
+
+export interface PriceListDto {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  isRetail: boolean;
+  /** off retail, for packs without their own price on this list */
+  discountBp: number;
+  sortOrder: number;
+  active: boolean;
+  /** packs with their own price on this list */
+  ownPrices: number;
+  /** customers who buy at it */
+  customers: number;
+}
+
+/** What the till needs to price on a list. Wholesale's own prices already come on each pack. */
+export interface PriceRulesDto {
+  id: string;
+  discountBp: number;
+  /** packId → own price, base minor units */
+  prices: Record<string, number>;
+}
+
+/** One pack on a price list, for the list's page. */
+export interface PriceListRowDto {
+  packId: string;
+  itemId: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  packAr: string;
+  packEn: string;
+  qtyBase: number;
+  categoryId: string | null;
+  retail: number | null;
+  own: number | null;
+  /** what it sells for on this list */
+  price: number | null;
+  /** cost of the pack, milli-minor units; only for people who may see costs */
+  costMilli: number | null;
+}
 
 /** Everything the till needs to start: my open shift, the rates, whether the day's rate is confirmed. */
 export interface TillStateDto {
@@ -783,6 +826,7 @@ export interface CustomerDto {
   taxNumber: string;
   notes: string;
   creditLimit: number;
+  priceListId: string | null;
   active: boolean;
   /** what they owe now, base minor units; negative when the shop owes them */
   balance: number;

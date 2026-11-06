@@ -31,7 +31,7 @@ import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
 import { CashLedger } from "../cash/cash.ledger";
 import { dayAfter, dayStart } from "../cash/cash.service";
-import { CatalogueRepo, RETAIL_LIST, WHOLESALE_LIST } from "../catalogue/catalogue.repo";
+import { CatalogueRepo, RETAIL_LIST } from "../catalogue/catalogue.repo";
 import { DebtLedger } from "../customers/debt.ledger";
 import { PushService } from "../push/push.service";
 import { RatesService, localDay } from "../rates/rates.service";
@@ -87,7 +87,7 @@ export class SalesService {
       customerId: s.customerId,
       taxBp: s.taxBp,
       creditAmount: s.creditAmount,
-      priceList: s.priceListId === WHOLESALE_LIST ? "wholesale" : "retail",
+      priceList: s.priceListId,
       lines: s.lines.map((l) => ({
         id: l.id,
         itemId: l.itemId,
@@ -184,8 +184,8 @@ export class SalesService {
       return this.load(existing.id);
     }
     const g = await this.grants();
-    const wholesale = input.priceList === "wholesale";
-    if (wholesale && g["sell.wholesale_price"] === undefined) throw new AppError("forbidden", { priceList: ["no_wholesale_permission"] });
+    const listId = input.priceList;
+    if (listId !== RETAIL_LIST && g["sell.wholesale_price"] === undefined) throw new AppError("forbidden", { priceList: ["no_wholesale_permission"] });
 
     const credit = input.creditAmount;
     if (credit > 0) {
@@ -201,10 +201,8 @@ export class SalesService {
       // ── price every line from the database, never from the till ──
       const packs = await tx.pack.findMany({ where: { id: { in: input.lines.map((l) => l.packId) } }, include: { item: true } });
       const packById = new Map(packs.map((p) => [p.id, p]));
-      // wholesale: the pack's wholesale price, or its retail price when it has none
-      const prices = await this.catalogue.currentPrices(packs.map((p) => p.id), tx);
-      if (wholesale)
-        for (const [packId, amount] of await this.catalogue.currentPrices(packs.map((p) => p.id), tx, WHOLESALE_LIST)) if (amount != null) prices.set(packId, amount);
+      // the list's own price for the pack, else retail less the list's discount
+      const prices = await this.catalogue.listPrices(packs.map((p) => p.id), listId, tx);
       const lines = input.lines.map((l) => {
         const pack = packById.get(l.packId);
         if (!pack || !pack.active || !pack.item.active) throw new AppError("validation_failed", { lines: ["unknown_pack"] });
@@ -249,7 +247,7 @@ export class SalesService {
           locationId: place.id,
           creditAmount: credit,
           taxBp: await currentTaxBp(tx),
-          priceListId: wholesale ? WHOLESALE_LIST : RETAIL_LIST,
+          priceListId: listId,
           subtotal: cart.subtotal,
           discount: cart.discount,
           total: cart.total,
@@ -410,7 +408,7 @@ export class SalesService {
       ...(q.customer ? { customerName: { contains: q.customer, mode: "insensitive" } } : {}),
       ...(q.employee ? { employeeName: { contains: q.employee, mode: "insensitive" } } : {}),
       ...(q.credit ? { creditAmount: q.credit === "yes" ? { gt: 0 } : 0 } : {}),
-      ...(q.priceList ? { priceListId: q.priceList === "wholesale" ? WHOLESALE_LIST : { not: WHOLESALE_LIST } } : {}),
+      ...(q.priceList ? { priceListId: q.priceList } : {}),
       ...(q.totalMin !== undefined || q.totalMax !== undefined ? { total: { gte: q.totalMin, lte: q.totalMax } } : {}),
       ...(q.status ? await this.statusFilter(branchId, q.status) : {}),
     };

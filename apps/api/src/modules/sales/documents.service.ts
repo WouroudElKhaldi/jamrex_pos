@@ -19,7 +19,7 @@ import { nextNumber } from "../../core/numbering";
 import { PrismaService } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
-import { CatalogueRepo, RETAIL_LIST, WHOLESALE_LIST } from "../catalogue/catalogue.repo";
+import { CatalogueRepo, RETAIL_LIST } from "../catalogue/catalogue.repo";
 import { dayAfter, dayStart } from "../cash/cash.service";
 import { DebtLedger } from "../customers/debt.ledger";
 import { currentTaxBp } from "../settings/settings.service";
@@ -61,7 +61,7 @@ export class DocumentsService {
       at: q.at.toISOString(),
       customerId: q.customerId,
       customerName: q.customerName,
-      priceList: q.priceListId === WHOLESALE_LIST ? "wholesale" : "retail",
+      priceList: q.priceListId,
       taxBp: q.taxBp,
       subtotal: q.subtotal,
       discount: q.discount,
@@ -122,14 +122,12 @@ export class DocumentsService {
   async createQuote(input: QuoteInput): Promise<QuoteDto> {
     const { branchId, actor } = this.ctx();
     const g = await this.grants();
-    const wholesale = input.priceList === "wholesale";
-    if (wholesale && g["sell.wholesale_price"] === undefined) throw new AppError("forbidden", { priceList: ["no_wholesale_permission"] });
+    const listId = input.priceList;
+    if (listId !== RETAIL_LIST && g["sell.wholesale_price"] === undefined) throw new AppError("forbidden", { priceList: ["no_wholesale_permission"] });
     const id = await this.db.write(async (tx) => {
       const packs = await tx.pack.findMany({ where: { id: { in: input.lines.map((l) => l.packId) } }, include: { item: true } });
       const packById = new Map(packs.map((p) => [p.id, p]));
-      const prices = await this.catalogue.currentPrices(packs.map((p) => p.id), tx);
-      if (wholesale)
-        for (const [packId, amount] of await this.catalogue.currentPrices(packs.map((p) => p.id), tx, WHOLESALE_LIST)) if (amount != null) prices.set(packId, amount);
+      const prices = await this.catalogue.listPrices(packs.map((p) => p.id), listId, tx);
       const lines = input.lines.map((l) => {
         const pack = packById.get(l.packId);
         if (!pack || !pack.active || !pack.item.active) throw new AppError("validation_failed", { lines: ["unknown_pack"] });
@@ -148,7 +146,7 @@ export class DocumentsService {
           number,
           customerId: customer?.id ?? null,
           customerName: customer?.name ?? input.customerName,
-          priceListId: wholesale ? WHOLESALE_LIST : RETAIL_LIST,
+          priceListId: listId,
           taxBp: await currentTaxBp(tx),
           subtotal: cart.subtotal,
           discount: cart.discount,

@@ -73,7 +73,7 @@ export const PERMISSIONS = [
   p({ key: "items.cost_edit", module: "products", ar: "تعديل الكلفة", en: "Change cost prices", sensitive: true, phase: 1 }),
   p({ key: "items.import", module: "products", ar: "استيراد الأصناف", en: "Import items", phase: 1 }),
   p({ key: "labels.print", module: "products", ar: "طباعة ملصقات", en: "Print labels", phase: 1 }),
-  p({ key: "pricelists.manage", module: "products", ar: "إدارة لوائح الأسعار", en: "Manage price lists", phase: 2 }),
+  p({ key: "pricelists.manage", module: "products", ar: "إدارة لوائح الأسعار", en: "Manage price lists", phase: 1 }),
   p({ key: "promotions.manage", module: "products", ar: "إدارة العروض", en: "Manage promotions", phase: 2 }),
 
   // ── Inventory ──

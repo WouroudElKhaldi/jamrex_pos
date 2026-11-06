@@ -14,6 +14,8 @@ export const customerInput = z.object({
   notes: optionalText(300),
   /** the most this customer may owe; 0 means cash only. Changing it needs customers.credit_limit. */
   creditLimit: baseAmount.default(0),
+  /** the price list they buy at; null = retail */
+  priceListId: z.string().min(1).max(64).nullable().default(null),
   active: z.boolean().default(true),
 });
 export type CustomerInput = z.infer<typeof customerInput>;

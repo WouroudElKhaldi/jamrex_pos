@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma, type Barcode, type Item, type Pack } from "@prisma/client";
-import { normalizeSearch, type ItemDto, type PackDto } from "@pos/shared";
+import { listPrice, normalizeSearch, type ItemDto, type PackDto } from "@pos/shared";
+import { AppError } from "../../core/http/app-error";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 
 export const RETAIL_LIST = "retail";
@@ -32,6 +33,20 @@ export class CatalogueRepo {
       WHERE "priceListId" = ${list} AND "packId" IN (${Prisma.join(packIds)})
       ORDER BY "packId", "id" DESC`;
     return new Map(rows.map((r) => [r.packId, r.amount]));
+  }
+
+  /**
+   * What packs sell for on a price list: retail is the pack's own price; any other list uses its own
+   * price for the pack, else retail less the list's discount. An unknown or switched-off list is refused.
+   */
+  async listPrices(packIds: string[], listId: string, tx: Tx = this.db): Promise<Map<string, number | null>> {
+    const retail = await this.currentPrices(packIds, tx);
+    if (listId === RETAIL_LIST) return retail;
+    const list = await tx.priceList.findUnique({ where: { id: listId } });
+    if (!list || !list.active) throw new AppError("validation_failed", { priceList: ["unknown_price_list"] });
+    if (list.isRetail) return retail;
+    const own = await this.currentPrices(packIds, tx, listId);
+    return new Map(packIds.map((id) => [id, listPrice(retail.get(id), own.get(id), list.discountBp)]));
   }
 
   async currentCosts(itemIds: string[], tx: Tx = this.db): Promise<Map<string, number>> {

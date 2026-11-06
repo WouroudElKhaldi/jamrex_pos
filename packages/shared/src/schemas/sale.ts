@@ -11,7 +11,8 @@ export const saleLineInput = z.object({
 });
 export type SaleLineInput = z.infer<typeof saleLineInput>;
 
-export const priceListKey = z.enum(["retail", "wholesale"]).default("retail");
+/** a price list's id: "retail", "wholesale" or one the shop added */
+export const priceListKey = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/).default("retail");
 
 export const saleInput = z
   .object({
@@ -25,7 +26,7 @@ export const saleInput = z
     customerId: id.optional(),
     /** base minor units left on the customer's account; the rest is paid now (needs sell.credit) */
     creditAmount: z.number().int().min(0).max(2_000_000_000).default(0),
-    /** wholesale needs the sell.wholesale_price permission */
+    /** any list but retail needs the sell.wholesale_price permission */
     priceList: priceListKey,
     tendered: z.record(currencyCode, cashAmount),
     /** which change plan the cashier picked: a currency code or "mixed" */
@@ -65,7 +66,7 @@ export const salesQuery = z.object({
   /** clean: nothing happened to it · partial/full: how much came back */
   status: z.enum(["clean", "voided", "partial", "full"]).optional(),
   credit: z.enum(["yes", "no"]).optional(),
-  priceList: z.enum(["retail", "wholesale"]).optional(),
+  priceList: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
   totalMin: amountFilter,
   totalMax: amountFilter,
 });
@@ -119,3 +120,24 @@ export const reportRangeQuery = z
   .refine((v) => v.from <= v.to, { message: "invalid_range", path: ["to"] })
   .refine((v) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 400, { message: "range_too_long", path: ["from"] });
 export type ReportRangeQuery = z.infer<typeof reportRangeQuery>;
+
+/** A price list: its own price for a pack when it has one, else retail less `discountBp`. */
+export const priceListInput = z.object({
+  nameAr: text(60),
+  nameEn: text(60),
+  discountBp: bp.default(0),
+  sortOrder: z.number().int().min(0).max(1000).default(10),
+  active: z.boolean().default(true),
+});
+export type PriceListInput = z.infer<typeof priceListInput>;
+
+/** A pack's own price on a list (base minor units); null clears it, back to the list's rule. */
+export const listPriceInput = z.object({ packId: z.string().min(1).max(64), amount: z.number().int().min(0).max(2_000_000_000).nullable() });
+export type ListPriceInput = z.infer<typeof listPriceInput>;
+
+/** What a pack costs on a list: its own price, else retail less the list's discount (to the minor unit). */
+export function listPrice(retail: number | null | undefined, own: number | null | undefined, discountBp: number): number | null {
+  if (own != null) return own;
+  if (retail == null) return null;
+  return Math.round((retail * (10_000 - discountBp)) / 10_000);
+}

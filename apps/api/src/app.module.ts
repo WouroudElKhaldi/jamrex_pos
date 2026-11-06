@@ -25,6 +25,8 @@ import { CatalogueController } from "./modules/catalogue/catalogue.controller";
 import { SettingsController } from "./modules/settings/settings.controller";
 import { SettingsService } from "./modules/settings/settings.service";
 import { CatalogueRepo } from "./modules/catalogue/catalogue.repo";
+import { PriceListsController } from "./modules/catalogue/price-lists.controller";
+import { PriceListsService } from "./modules/catalogue/price-lists.service";
 import { CategoriesService } from "./modules/catalogue/categories.service";
 import { ItemsService } from "./modules/catalogue/items.service";
 import { LookupsService } from "./modules/catalogue/lookups.service";
@@ -68,7 +70,7 @@ import { PushService } from "./modules/push/push.service";
     // general request ceiling per client; sensitive routes set their own tighter limits
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
   ],
-  controllers: [SettingsController, SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, SuppliersController, PurchaseReturnsController, PurchaseOrdersController, DocumentsController, PushController],
+  controllers: [SettingsController, SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, SuppliersController, PurchaseReturnsController, PurchaseOrdersController, PriceListsController, DocumentsController, PushController],
   providers: [
     { provide: ENV, useFactory: () => loadEnv() },
     AuditService,
@@ -103,6 +105,7 @@ import { PushService } from "./modules/push/push.service";
     SuppliersService,
     PurchaseReturnsService,
     PurchaseOrdersService,
+    PriceListsService,
     DocumentsService,
     // order matters: rate limit → CSRF → authentication & permissions
     { provide: APP_GUARD, useClass: ThrottlerGuard },
