@@ -17,9 +17,9 @@ export function CategoriesSheet({ onClose }: { onClose(): void }) {
   return (
     <Sheet open onClose={onClose} title={t.products.categories}>
       <div className="flex flex-col gap-2">
-        {categories.data?.map((c) => <Row key={c.id} category={c} />)}
+        {categories.data?.map((c) => <CategoryRow key={c.id} category={c} />)}
         {adding ? (
-          <Row category={null} onDone={() => setAdding(false)} />
+          <CategoryRow category={null} onDone={() => setAdding(false)} />
         ) : (
           <Button variant="secondary" size="sm" icon={<Plus className="size-4" />} className="mt-2 self-start" onClick={() => setAdding(true)}>
             {t.products.addCategory}
@@ -30,7 +30,7 @@ export function CategoriesSheet({ onClose }: { onClose(): void }) {
   );
 }
 
-function Row({ category, onDone }: { category: CategoryDto | null; onDone?(): void }) {
+export function CategoryRow({ category, onDone }: { category: CategoryDto | null; onDone?(): void }) {
   const { t } = useI18n();
   const err = useErrorText();
   const qc = useQueryClient();
