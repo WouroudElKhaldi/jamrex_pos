@@ -178,7 +178,7 @@ Done since: **suppliers, quotations, invoices.**
 
 1. **Done:** every menu page is built; nothing in the menu says "soon" any more.
 2. **Done: screen sizes.** All 72 routes swept at 360, 768, 1024 and 1920, Arabic and English: no sideways overflow. Fixed: page grids that grew past a phone (`grid-cols-1`, `minmax(0,1fr)`), the till's four buttons now in two rows, the hourly chart on the day report (labels every 3 hours on phones). Not checked: sheets and dialogs opened one by one, and real phones.
-3. **After all pages: better design.** More active elements, better animations, smoother moves between pages and sections, smoother opening of tables, pop-ups, sheets (sidebar groups done). Keep it plain and professional (no sparkles, no glow). Respect `prefers-reduced-motion`.
+3. **Design polish, first pass done.** Motion classes in `styles.css`: `page-in` (main is keyed by pathname, so each page change fades up), `sheet-in` (slides from its own side, mirrored in Arabic via `--sheet-from`), `pop-in` (menus, dialogs, alerts, empty-state icon), `toast-in`, `fade-in` (backdrops), `stagger` (table rows and cards come in one after another, first dozen only). Buttons press in (`active:scale-[0.97]`), clickable cards get a brand border on hover. Reduced motion turns all of it off (durations and delays). Only entrances move; sheets close at once. Still open: closing animations, number count-ups on the dashboard, skeletons instead of the spinner.
 
 Then, on real devices:
 
