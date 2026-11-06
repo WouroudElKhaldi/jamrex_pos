@@ -15,13 +15,14 @@ import { itemLabel, locationsQuery, useQtyText } from "./shared";
 
 const ALERT_TONE: Record<StockAlert, "danger" | "warn" | "brand"> = { OUT: "danger", LOW: "warn", RESTOCK: "brand" };
 
-export function InventoryPage() {
+/** The stock list. `low` mode is the "ناقص وخالص" page: only items that need attention. */
+export function InventoryPage({ mode = "all" }: { mode?: "all" | "low" }) {
   const { t, locale, pick, number } = useI18n();
   const { me, can } = useSession();
   const qtyText = useQtyText();
   const [search, setSearch] = useState("");
   const q = useDeferredValue(search.trim());
-  const [alert, setAlert] = useState<StockAlert | null>(null);
+  const [alert, setAlert] = useState<StockAlert | null>(mode === "low" ? "LOW" : null);
   const [open, setOpen] = useState<StockLevelDto | null>(null);
   const [sheet, setSheet] = useState<"receive" | "count" | null>(null);
   const locations = useQuery(locationsQuery(me.branchId));
@@ -44,8 +45,8 @@ export function InventoryPage() {
   return (
     <>
       <PageHeader
-        title={t.inventory.title}
-        subtitle={t.inventory.subtitle}
+        title={mode === "low" ? t.stockPages.lowTitle : t.inventory.title}
+        subtitle={mode === "low" ? t.stockPages.lowSubtitle : t.inventory.subtitle}
         actions={
           <>
             {can("stock.count") && (
@@ -68,7 +69,7 @@ export function InventoryPage() {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.inventory.search} className="h-11 ps-10" aria-label={t.app.search} />
         </div>
         <div className="flex flex-wrap gap-2">
-          {([null, "RESTOCK", "LOW", "OUT"] as const).map((a) => (
+          {(mode === "low" ? (["LOW", "OUT", "RESTOCK"] as const) : ([null, "RESTOCK", "LOW", "OUT"] as const)).map((a) => (
             <button
               key={a ?? "all"}
               onClick={() => setAlert(a)}
@@ -87,13 +88,13 @@ export function InventoryPage() {
       {levels.isPending ? (
         <Spinner />
       ) : rows.length === 0 ? (
-        <EmptyState icon={<Boxes className="size-6" />} title={t.inventory.empty} />
+        <EmptyState icon={<Boxes className="size-6" />} title={mode === "low" && !q ? t.stockPages.nothingLow : t.inventory.empty} />
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-surface-2 text-xs text-ink-3">
               <tr>
-                <th className="px-4 py-3 text-start font-medium">{t.inventory.pickItem}</th>
+                <th className="px-4 py-3 text-start font-medium">{t.stockPages.item}</th>
                 {locs.map((l) => (
                   <th key={l.id} className="px-4 py-3 text-start font-medium">
                     {pick(l)}
