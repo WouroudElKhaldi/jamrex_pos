@@ -6,6 +6,30 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Anything that does something when clicked shows the hand; disabled things don't. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="switch"],
+  [role="tab"],
+  a[href],
+  select:not(:disabled),
+  summary,
+  label:has(input:not(:disabled)),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  input[type="color"]:not(:disabled),
+  input[type="date"]:not(:disabled)::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+}
+
 /*
  * Design tokens. Colours are semantic (surface, ink, line, brand…), never raw palette names in
  * components, so light/dark and each store's brand colour change in one place.
@@ -81,6 +105,17 @@ body {
   outline-offset: 2px;
   border-radius: 0.5rem;
 }
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.rise-in { animation: rise-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -10px; }
+}
+.float { animation: float 6s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

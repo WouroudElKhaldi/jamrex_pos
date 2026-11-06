@@ -32,6 +32,7 @@ import { AttributesPage, BrandsPage, UnitsPage } from "./features/products/Looku
 import { LocationsPage } from "./features/settings/LocationsPage";
 import { AppearancePage, PrefixesPage, ReceiptSettingsPage, TaxesPage } from "./features/settings/DocumentSettingsPages";
 import { MarginPage } from "./features/reports/MarginPage";
+import { CrashPage, NotFoundPage, OfflineBar } from "./app/StatusPages";
 import { ReturnsPage } from "./features/sales/ReturnsPage";
 import { FinanceCategoriesPage } from "./features/finance/CategoriesPage";
 import { IncomePage } from "./features/finance/IncomePage";
@@ -78,7 +79,7 @@ const queryClient = new QueryClient({
   },
 });
 
-const router = createBrowserRouter([
+const router = createBrowserRouter([{ errorElement: <CrashPage />, children: [
   {
     element: <SetupGate when="notSetUp" />,
     children: [{ path: "/setup", element: <SetupWizard /> }],
@@ -112,7 +113,7 @@ const router = createBrowserRouter([
           },
           {
             element: <AppShell />,
-            children: [
+            children: [{ errorElement: <CrashPage framed />, children: [
               { index: true, element: <Landing /> },
               { path: "/customers", element: <RequirePermission anyOf={["customers.view"]}><CustomersPage /></RequirePermission> },
               { path: "/customers/:id", element: <RequirePermission anyOf={["customers.view"]}><CustomerPage /></RequirePermission> },
@@ -161,20 +162,21 @@ const router = createBrowserRouter([
               { path: "/vans", element: <RequirePermission anyOf={["vans.manage", "vans.view_map"]}><VansPage /></RequirePermission> },
               { path: "/vans/trips/:id", element: <RequirePermission anyOf={["vans.view_map"]}><TripPathPage /></RequirePermission> },
               { path: "/account", element: <AccountPage /> },
-              { path: "*", element: <DashboardPage /> },
-            ],
+              { path: "*", element: <NotFoundPage /> },
+            ] }],
           },
         ],
       },
     ],
   },
-]);
+] }]);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <ToastProvider>
+          <OfflineBar />
           <RouterProvider router={router} />
         </ToastProvider>
       </I18nProvider>
