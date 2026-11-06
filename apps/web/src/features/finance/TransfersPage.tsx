@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, ArrowRight } from "lucide-react";
 import type { CashPlaceDto, CashTransferDto, ShiftDto } from "@pos/shared";
@@ -12,11 +12,15 @@ import { Alert, Card, EmptyState, PageHeader, Sheet, Spinner } from "@/ui/layout
 import { useToast } from "@/ui/toast";
 import { useAmountForm } from "../cash/CashSheets";
 import { usePeriod, usePlaceName, usePlaces } from "./shared";
+import { DataTable, FilterBar, useClientList, type Filter } from "@/ui/table";
+
+/** the server sends at most this many transfers for a period */
+const TRANSFERS_SHOWN = 1000;
 import { useMajor, stamp } from "@/ui/export";
 
 /** Money moved between places: takings to the safe, safe to head office, safe to bank… */
 export function MoneyTransfersPage() {
-  const { t, dateTime } = useI18n();
+  const { t, f, dateTime, pick } = useI18n();
   const { me } = useSession();
   const money = useMoney();
   const period = usePeriod("month");
@@ -25,7 +29,18 @@ export function MoneyTransfersPage() {
   const placeName = usePlaceName(places.data);
   const shift = useQuery({ queryKey: ["shift", me.id], queryFn: () => api.get<ShiftDto | null>("/cash/shift") });
   const transfers = useQuery({ queryKey: ["cash-transfers", period.from, period.to], queryFn: () => api.get<CashTransferDto[]>(`/cash/transfers?from=${period.from}&to=${period.to}`) });
-  const rows = transfers.data ?? [];
+  const filters = useMemo<Filter<CashTransferDto>[]>(() => {
+    const opts = (places.data ?? []).map((x) => ({ value: x.id, label: pick(x) }));
+    return [
+      { key: "q", label: t.exporting.note, kind: "text", get: (r) => `${r.note} ${r.actorName}` },
+      { key: "from", label: t.finance.from, kind: "select", options: opts, get: (r) => r.fromPlaceId },
+      { key: "to", label: t.finance.to, kind: "select", options: opts, get: (r) => r.toPlaceId },
+      { key: "currency", label: t.exporting.currency, kind: "select", get: (r) => r.currency },
+      { key: "by", label: t.stockPages.by, kind: "select", get: (r) => r.actorName },
+      { key: "at", label: t.stockPages.date, kind: "date", params: ["atFrom", "atTo"], get: (r) => r.at },
+    ];
+  }, [t, places.data, pick]);
+  const { list, filtered: rows } = useClientList<CashTransferDto>({ rows: transfers.data, filters, loading: transfers.isPending, error: transfers.error, retry: () => void transfers.refetch() });
 
   const exMajor = useMajor();
   const exportRows = () => [
@@ -37,41 +52,34 @@ export function MoneyTransfersPage() {
     <>
       <PageHeader exportRows={exportRows} title={t.finance.trTitle} subtitle={t.finance.trSubtitle} actions={<Button icon={<ArrowLeftRight className="size-4" />} onClick={() => setAdding(true)}>{t.finance.newTransfer}</Button>} />
       <div className="mb-4">{period.bar}</div>
-      {transfers.isPending ? (
-        <Spinner />
-      ) : rows.length === 0 ? (
-        <EmptyState icon={<ArrowLeftRight className="size-6" />} title={t.finance.noTransfers} />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-2 text-xs text-ink-3">
-              <tr>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.date}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.route}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.by}</th>
-                <th className="px-4 py-3 text-end font-medium">{t.cash.amount}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.map((r) => (
-                <tr key={r.groupId}>
-                  <td className="px-4 py-3 whitespace-nowrap text-ink-2">{dateTime(r.at)}</td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-2 text-ink-2">
-                      {placeName(r.fromPlaceId)}
-                      <ArrowRight className="size-3.5 text-ink-3 rtl:-scale-x-100" aria-hidden />
-                      <span className="text-ink">{placeName(r.toPlaceId)}</span>
-                    </span>
-                    {r.note && <p className="text-xs text-ink-3">{r.note}</p>}
-                  </td>
-                  <td className="px-4 py-3 text-ink-2">{r.actorName}</td>
-                  <td className="px-4 py-3 text-end font-semibold tabular-nums text-ink">{money.format(r.amount, r.currency)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+      {(transfers.data?.length ?? 0) >= TRANSFERS_SHOWN && <div className="mb-4"><Alert tone="warn">{f(t.table.capped, { n: TRANSFERS_SHOWN })}</Alert></div>}
+      <FilterBar list={list} />
+      <DataTable
+        list={list}
+        rowKey={(r) => r.groupId}
+        emptyIcon={<ArrowLeftRight className="size-6" />}
+        empty={t.finance.noTransfers}
+        columns={[
+          {
+            key: "route",
+            header: t.stockPages.route,
+            primary: true,
+            cell: (r) => (
+              <>
+                <span className="inline-flex items-center gap-2 text-ink-2">
+                  {placeName(r.fromPlaceId)}
+                  <ArrowRight className="size-3.5 text-ink-3 rtl:-scale-x-100" aria-hidden />
+                  <span className="text-ink">{placeName(r.toPlaceId)}</span>
+                </span>
+                {r.note && <p className="text-xs font-normal text-ink-3">{r.note}</p>}
+              </>
+            ),
+          },
+          { key: "at", header: t.stockPages.date, cell: (r) => <span className="whitespace-nowrap">{dateTime(r.at)}</span> },
+          { key: "by", header: t.stockPages.by, cell: (r) => r.actorName },
+          { key: "amount", header: t.cash.amount, align: "end", cell: (r) => <span className="font-semibold tabular-nums text-ink">{money.format(r.amount, r.currency)}</span> },
+        ]}
+      />
       {adding && places.data && <TransferSheet shift={shift.data ?? null} places={places.data} onClose={() => setAdding(false)} />}
     </>
   );

@@ -12,6 +12,10 @@ import { Button, Input } from "@/ui/controls";
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner } from "@/ui/layout";
 import { PaymentSheet, expenseCategoriesQuery } from "./PaymentSheet";
 import { useMajor } from "@/ui/export";
+import { DataTable, FilterBar, useClientList, type Filter } from "@/ui/table";
+
+/** the server sends at most this many payments for a period */
+const EXPENSES_SHOWN = 500;
 
 type PeriodKey = "today" | "week" | "month" | "lastMonth" | "custom";
 
@@ -27,7 +31,7 @@ function periodRange(k: Exclude<PeriodKey, "custom">): { from: string; to: strin
 const STATUS_TONE = { PENDING: "warn", APPROVED: "ok", REJECTED: "danger", QUESTION: "brand" } as const;
 
 export function PaymentsPage() {
-  const { t, pick, dateTime } = useI18n();
+  const { t, f, pick, dateTime } = useI18n();
   const { me, can } = useSession();
   const money = useMoney();
   const err = useErrorText();
@@ -35,8 +39,6 @@ export function PaymentsPage() {
   const [periodKey, setPeriodKey] = useState<PeriodKey>("month");
   const [custom, setCustom] = useState(periodRange("month"));
   const period = periodKey === "custom" ? custom : periodRange(periodKey);
-  const [categoryId, setCategoryId] = useState("");
-  const [placeId, setPlaceId] = useState("");
   const [adding, setAdding] = useState(false);
 
   const places = useQuery({ queryKey: ["cash-places", me.branchId], queryFn: () => api.get<CashPlaceDto[]>("/cash/places") });
@@ -48,13 +50,8 @@ export function PaymentsPage() {
     enabled: can("reports.cash"),
   });
   const expenses = useQuery({
-    queryKey: ["expenses", period.from, period.to, categoryId, placeId],
-    queryFn: () => {
-      const p = new URLSearchParams({ from: period.from, to: period.to });
-      if (categoryId) p.set("categoryId", categoryId);
-      if (placeId) p.set("cashPlaceId", placeId);
-      return api.get<ExpenseDto[]>(`/cash/expenses?${p}`);
-    },
+    queryKey: ["expenses", period.from, period.to],
+    queryFn: () => api.get<ExpenseDto[]>(`/cash/expenses?from=${period.from}&to=${period.to}`),
   });
   const review = useMutation({
     mutationFn: ({ id, decision }: { id: string; decision: "APPROVED" | "REJECTED" | "QUESTION" }) => api.post(`/cash/expenses/${id}/review`, { decision, note: "" }),
@@ -64,10 +61,24 @@ export function PaymentsPage() {
   const catName = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, pick(c)])), [categories.data, pick]);
   const placeName = useMemo(() => new Map((places.data ?? []).map((p) => [p.id, pick(p)])), [places.data, pick]);
 
+  const filters = useMemo<Filter<ExpenseDto>[]>(
+    () => [
+      { key: "q", label: t.payments.payee, kind: "text", get: (e) => `${e.number} ${e.payee} ${e.note}` },
+      { key: "category", label: t.cash.category, kind: "select", options: (categories.data ?? []).map((c) => ({ value: c.id, label: pick(c) })), get: (e) => e.categoryId },
+      { key: "place", label: t.payments.from, kind: "select", options: (places.data ?? []).map((x) => ({ value: x.id, label: pick(x) })), get: (e) => e.cashPlaceId },
+      { key: "status", label: t.exporting.status, kind: "select", options: (["PENDING", "APPROVED", "REJECTED", "QUESTION"] as const).map((k) => ({ value: k, label: t.cash.status[k] })), get: (e) => e.status },
+      { key: "currency", label: t.exporting.currency, kind: "select", get: (e) => e.currency },
+      { key: "by", label: t.exporting.by, kind: "select", get: (e) => e.actorName },
+      { key: "at", label: t.payments.paidOn, kind: "date", params: ["atFrom", "atTo"], get: (e) => e.paidAt },
+    ],
+    [t, categories.data, places.data, pick],
+  );
+  const { list, filtered } = useClientList<ExpenseDto>({ rows: expenses.data, filters, loading: expenses.isPending, error: expenses.error, retry: () => void expenses.refetch() });
+
   const exMajor = useMajor();
   const exportRows = () => [
     [t.exporting.number, t.payments.paidOn, t.cash.category, t.payments.payee, t.exporting.amount, t.exporting.currency, t.payments.from, t.exporting.by, t.exporting.status, t.exporting.note],
-    ...(expenses.data ?? []).map((e) => [e.number, e.paidAt.slice(0, 10), catName.get(e.categoryId) ?? "", e.payee, exMajor(e.amount, e.currency), e.currency, placeName.get(e.cashPlaceId) ?? "", e.actorName, t.cash.status[e.status], e.note]),
+    ...filtered.map((e) => [e.number, e.paidAt.slice(0, 10), catName.get(e.categoryId) ?? "", e.payee, exMajor(e.amount, e.currency), e.currency, placeName.get(e.cashPlaceId) ?? "", e.actorName, t.cash.status[e.status], e.note]),
   ];
 
   return (
@@ -105,69 +116,55 @@ export function PaymentsPage() {
 
       {can("reports.cash") && report.data && <ReportCards report={report.data} catName={catName} placeName={placeName} />}
 
-      <Card className="mt-6 p-6">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <h2 className="me-auto font-semibold text-ink">{t.payments.list}</h2>
-          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink" aria-label={t.payments.allCategories}>
-            <option value="">{t.payments.allCategories}</option>
-            {categories.data?.map((c) => (
-              <option key={c.id} value={c.id}>
-                {pick(c)}
-              </option>
-            ))}
-          </select>
-          <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink" aria-label={t.payments.allSources}>
-            <option value="">{t.payments.allSources}</option>
-            {places.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {pick(p)}
-              </option>
-            ))}
-          </select>
-        </div>
-        {review.isError && <Alert>{err.message(review.error)}</Alert>}
-        {expenses.isPending ? (
-          <Spinner />
-        ) : expenses.data?.length === 0 ? (
-          <EmptyState icon={<Receipt className="size-6" />} title={t.payments.empty} />
-        ) : (
-          <ul className="divide-y divide-line">
-            {expenses.data?.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center gap-3 py-3">
-                <span className="w-10 text-xs text-ink-3" dir="ltr">
-                  #{e.number}
+      <section className="mt-6">
+        <h2 className="mb-3 font-semibold text-ink">{t.payments.list}</h2>
+        {review.isError && <div className="mb-3"><Alert>{err.message(review.error)}</Alert></div>}
+        {(expenses.data?.length ?? 0) >= EXPENSES_SHOWN && <div className="mb-3"><Alert tone="warn">{f(t.table.capped, { n: EXPENSES_SHOWN })}</Alert></div>}
+        <FilterBar list={list} />
+        <DataTable
+          list={list}
+          rowKey={(e) => e.id}
+          emptyIcon={<Receipt className="size-6" />}
+          empty={t.payments.empty}
+          columns={[
+            {
+              key: "what",
+              header: t.cash.category,
+              primary: true,
+              cell: (e) => (
+                <span className="font-medium text-ink">
+                  <span className="me-2 text-xs font-normal text-ink-3" dir="ltr">#{e.number}</span>
+                  {catName.get(e.categoryId) ?? "—"}
+                  {e.payee && <span className="font-normal text-ink-2"> · {e.payee}</span>}
+                  {e.kind === "GOODS" && <Badge className="ms-2">{t.payments.goods}</Badge>}
+                  {e.note && <span className="block text-xs font-normal text-ink-3">{e.note}</span>}
                 </span>
-                <div className="min-w-48 flex-1">
-                  <p className="font-medium text-ink">
-                    {catName.get(e.categoryId) ?? "—"}
-                    {e.payee && <span className="font-normal text-ink-2"> · {e.payee}</span>}
-                    {e.kind === "GOODS" && <Badge className="ms-2">{t.payments.goods}</Badge>}
-                  </p>
-                  <p className="text-xs text-ink-3">
-                    {placeName.get(e.cashPlaceId) ?? ""} · {dateTime(e.paidAt)} · {e.actorName}
-                    {e.note && ` · ${e.note}`}
-                  </p>
-                </div>
-                <span className="font-semibold tabular-nums text-ink">{money.format(e.amount, e.currency)}</span>
-                <Badge tone={STATUS_TONE[e.status]}>{t.cash.status[e.status]}</Badge>
-                {can("cash.expense_approve") && e.status !== "APPROVED" && !e.mine && (
-                  <div className="flex gap-1">
-                    <Button size="sm" onClick={() => review.mutate({ id: e.id, decision: "APPROVED" })}>
-                      {t.cash.approve}
-                    </Button>
-                    <Button size="sm" variant="secondary" onClick={() => review.mutate({ id: e.id, decision: "QUESTION" })}>
-                      {t.cash.question}
-                    </Button>
-                    <Button size="sm" variant="ghost" className="text-danger" title={t.cash.rejectNote} onClick={() => review.mutate({ id: e.id, decision: "REJECTED" })}>
-                      {t.cash.reject}
-                    </Button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+              ),
+            },
+            { key: "at", header: t.payments.paidOn, cell: (e) => <span className="whitespace-nowrap">{dateTime(e.paidAt)}</span> },
+            { key: "from", header: t.payments.from, cell: (e) => placeName.get(e.cashPlaceId) ?? "" },
+            { key: "by", header: t.exporting.by, cell: (e) => e.actorName },
+            { key: "amount", header: t.exporting.amount, align: "end", cell: (e) => <span className="font-semibold tabular-nums text-ink">{money.format(e.amount, e.currency)}</span> },
+            {
+              key: "status",
+              header: t.exporting.status,
+              align: "end",
+              cell: (e) => (
+                <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                  <Badge tone={STATUS_TONE[e.status]}>{t.cash.status[e.status]}</Badge>
+                  {can("cash.expense_approve") && e.status !== "APPROVED" && !e.mine && (
+                    <>
+                      <Button size="sm" onClick={() => review.mutate({ id: e.id, decision: "APPROVED" })}>{t.cash.approve}</Button>
+                      <Button size="sm" variant="secondary" onClick={() => review.mutate({ id: e.id, decision: "QUESTION" })}>{t.cash.question}</Button>
+                      <Button size="sm" variant="ghost" className="text-danger" title={t.cash.rejectNote} onClick={() => review.mutate({ id: e.id, decision: "REJECTED" })}>{t.cash.reject}</Button>
+                    </>
+                  )}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </section>
 
       {adding && places.data && <PaymentSheet shift={shift.data ?? null} places={places.data} onClose={() => setAdding(false)} />}
     </>

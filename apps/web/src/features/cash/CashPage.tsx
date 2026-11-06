@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowUpRight, Lock, Plus, Receipt, Unlock, Vault, Wallet } from "lucide-react";
@@ -9,10 +9,14 @@ import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Button } from "@/ui/controls";
-import { Badge, Card, PageHeader, Spinner } from "@/ui/layout";
+import { Alert, Badge, Card, PageHeader, Spinner } from "@/ui/layout";
+import { DataTable, FilterBar, useClientList, type Filter } from "@/ui/table";
 import { PaymentSheet } from "../payments/PaymentSheet";
 import { CountSheet, HandOverSheet, IncomeSheet } from "./CashSheets";
 import { useMajor, stamp } from "@/ui/export";
+
+/** the server returns the newest shifts only */
+const SHIFTS_SHOWN = 50;
 
 type SheetKind = "open" | "close" | "expense" | "income" | "handOver" | null;
 
@@ -219,31 +223,54 @@ function ShiftsCard({ places }: { places: CashPlaceDto[] }) {
   const { t, f, pick, dateTime } = useI18n();
   const money = useMoney();
   const shifts = useQuery({ queryKey: ["shifts"], queryFn: () => api.get<ShiftDto[]>("/cash/shifts") });
-  const closed = shifts.data?.filter((s) => s.status === "CLOSED") ?? [];
-  if (closed.length === 0) return null;
+  const closed = useMemo(() => shifts.data?.filter((s) => s.status === "CLOSED") ?? [], [shifts.data]);
+  const drawerName = (id: string) => {
+    const d = places.find((p) => p.id === id);
+    return d ? pick(d) : "";
+  };
+  // exact, short or over: the worst currency decides
+  const result = (s: ShiftDto) => (s.closing?.some((c) => c.variance < 0) ? "short" : s.closing?.some((c) => c.variance > 0) ? "over" : "exact");
+  const filters = useMemo<Filter<ShiftDto>[]>(
+    () => [
+      { key: "q", label: t.stockPages.by, kind: "text", get: (s) => `${s.employeeName} ${s.number}` },
+      { key: "closed", label: t.exporting.closed, kind: "date", params: ["closedFrom", "closedTo"], get: (s) => s.closedAt ?? "" },
+      { key: "drawer", label: t.cash.drawer, kind: "select", options: places.map((p) => ({ value: p.id, label: pick(p) })), get: (s) => s.cashPlaceId },
+      { key: "result", label: t.exporting.status, kind: "select", options: (["exact", "short", "over"] as const).map((k) => ({ value: k, label: t.cash[k] })), get: result },
+    ],
+    [t, places, pick],
+  );
+  const { list } = useClientList<ShiftDto>({ rows: closed, filters, loading: shifts.isPending, error: shifts.error, retry: () => void shifts.refetch() });
+  if (!shifts.isPending && closed.length === 0) return null;
   return (
-    <Card className="p-6">
-      <h2 className="mb-4 font-semibold text-ink">{t.cash.shifts}</h2>
-      <ul className="divide-y divide-line">
-        {closed.map((s) => {
-          const drawer = places.find((p) => p.id === s.cashPlaceId);
-          return (
-            <li key={s.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
-              <span className="font-medium text-ink">{f(t.cash.shift, { n: s.number })}</span>
-              <span className="text-ink-2">
-                {drawer ? pick(drawer) : ""} · {s.employeeName} · {s.closedAt ? dateTime(s.closedAt) : ""}
-              </span>
-              <span className="ms-auto flex flex-wrap gap-1.5">
+    <section>
+      <h2 className="mb-3 font-semibold text-ink">{t.cash.shifts}</h2>
+      {(shifts.data?.length ?? 0) >= SHIFTS_SHOWN && <div className="mb-3"><Alert tone="warn">{f(t.table.capped, { n: SHIFTS_SHOWN })}</Alert></div>}
+      <FilterBar list={list} />
+      <DataTable
+        list={list}
+        rowKey={(s) => s.id}
+        empty={t.cash.shifts}
+        columns={[
+          { key: "n", header: "#", primary: true, cell: (s) => <span className="font-medium text-ink">{f(t.cash.shift, { n: s.number })}</span> },
+          { key: "drawer", header: t.cash.drawer, cell: (s) => drawerName(s.cashPlaceId) },
+          { key: "who", header: t.stockPages.by, cell: (s) => s.employeeName },
+          { key: "closed", header: t.exporting.closed, cell: (s) => <span className="whitespace-nowrap">{s.closedAt ? dateTime(s.closedAt) : ""}</span> },
+          {
+            key: "result",
+            header: t.exporting.status,
+            align: "end",
+            cell: (s) => (
+              <span className="inline-flex flex-wrap justify-end gap-1.5">
                 {s.closing?.map((c) => (
                   <Badge key={c.currency} tone={c.variance === 0 ? "ok" : c.variance < 0 ? "danger" : "warn"}>
                     {c.currency}: {c.variance === 0 ? t.cash.exact : `${c.variance < 0 ? t.cash.short : t.cash.over} ${money.format(Math.abs(c.variance), c.currency)}`}
                   </Badge>
                 ))}
               </span>
-            </li>
-          );
-        })}
-      </ul>
-    </Card>
+            ),
+          },
+        ]}
+      />
+    </section>
   );
 }

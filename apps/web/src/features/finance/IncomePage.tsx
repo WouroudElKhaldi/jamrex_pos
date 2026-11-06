@@ -14,6 +14,10 @@ import { useToast } from "@/ui/toast";
 import { useAmountForm } from "../cash/CashSheets";
 import { incomeCategoriesQuery } from "./CategoriesPage";
 import { usePeriod, usePlaceName, usePlaces } from "./shared";
+import { DataTable, FilterBar, useClientList, type Filter } from "@/ui/table";
+
+/** the server sends at most this many entries for a period */
+const INCOME_SHOWN = 500;
 import { useMajor } from "@/ui/export";
 
 const todayLocal = () => new Intl.DateTimeFormat("en-CA").format(new Date());
@@ -25,21 +29,27 @@ export function IncomePage() {
   const { me } = useSession();
   const money = useMoney();
   const period = usePeriod("month");
-  const [categoryId, setCategoryId] = useState("");
   const [adding, setAdding] = useState(false);
   const places = usePlaces();
   const placeName = usePlaceName(places.data);
   const categories = useQuery(incomeCategoriesQuery);
   const shift = useQuery({ queryKey: ["shift", me.id], queryFn: () => api.get<ShiftDto | null>("/cash/shift") });
   const income = useQuery({
-    queryKey: ["income", period.from, period.to, categoryId],
-    queryFn: () => {
-      const p = new URLSearchParams({ from: period.from, to: period.to });
-      if (categoryId) p.set("categoryId", categoryId);
-      return api.get<IncomeDto[]>(`/cash/income?${p}`);
-    },
+    queryKey: ["income", period.from, period.to],
+    queryFn: () => api.get<IncomeDto[]>(`/cash/income?from=${period.from}&to=${period.to}`),
   });
-  const rows = income.data ?? [];
+  const filters = useMemo<Filter<IncomeDto>[]>(
+    () => [
+      { key: "q", label: t.finance.payer, kind: "text", get: (r) => `${r.number} ${r.payer} ${r.note}` },
+      { key: "category", label: t.finance.category, kind: "select", options: (categories.data ?? []).map((c) => ({ value: c.id, label: pick(c) })), get: (r) => r.categoryId },
+      { key: "into", label: t.finance.into, kind: "select", options: (places.data ?? []).map((x) => ({ value: x.id, label: pick(x) })), get: (r) => r.cashPlaceId },
+      { key: "currency", label: t.exporting.currency, kind: "select", get: (r) => r.currency },
+      { key: "by", label: t.stockPages.by, kind: "select", get: (r) => r.actorName },
+      { key: "at", label: t.stockPages.date, kind: "date", params: ["atFrom", "atTo"], get: (r) => r.receivedAt },
+    ],
+    [t, categories.data, places.data, pick],
+  );
+  const { list, filtered: rows } = useClientList<IncomeDto>({ rows: income.data, filters, loading: income.isPending, error: income.error, retry: () => void income.refetch() });
   const totals = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of rows) m.set(r.currency, (m.get(r.currency) ?? 0) + r.amount);
@@ -64,13 +74,8 @@ export function IncomePage() {
       <PageHeader exportRows={exportRows} title={t.finance.incomeTitle} subtitle={t.finance.incomeSubtitle} actions={<Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>{t.finance.addIncome}</Button>} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         {period.bar}
-        <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="h-9 w-52" aria-label={t.finance.category}>
-          <option value="">{t.payments.allCategories}</option>
-          {categories.data?.map((c) => (
-            <option key={c.id} value={c.id}>{pick(c)}</option>
-          ))}
-        </Select>
       </div>
+      {(income.data?.length ?? 0) >= INCOME_SHOWN && <div className="mb-4"><Alert tone="warn">{f(t.table.capped, { n: INCOME_SHOWN })}</Alert></div>}
       {totals.length > 0 && (
         <div className="mb-4 grid gap-3 sm:grid-cols-3">
           {totals.map(([cur, sum]) => (
@@ -81,41 +86,30 @@ export function IncomePage() {
           ))}
         </div>
       )}
-      {income.isPending ? (
-        <Spinner />
-      ) : rows.length === 0 ? (
-        <EmptyState icon={<ArrowDownLeft className="size-6" />} title={t.finance.noIncome} />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-2 text-xs text-ink-3">
-              <tr>
-                <th className="px-4 py-3 text-start font-medium">#</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.date}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.finance.category}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.finance.into}</th>
-                <th className="px-4 py-3 text-start font-medium">{t.stockPages.by}</th>
-                <th className="px-4 py-3 text-end font-medium">{t.cash.amount}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="px-4 py-3 font-semibold tabular-nums text-ink">{number(r.number)}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-ink-2">{dateTime(r.receivedAt)}</td>
-                  <td className="px-4 py-3">
-                    <p className="text-ink">{catName(r.categoryId)}</p>
-                    {(r.payer || r.note) && <p className="text-xs text-ink-3">{[r.payer, r.note].filter(Boolean).join(" · ")}</p>}
-                  </td>
-                  <td className="px-4 py-3 text-ink-2">{placeName(r.cashPlaceId)}</td>
-                  <td className="px-4 py-3 text-ink-2">{r.actorName}</td>
-                  <td className="px-4 py-3 text-end font-semibold tabular-nums text-ok">{money.format(r.amount, r.currency)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+      <FilterBar list={list} />
+      <DataTable
+        list={list}
+        rowKey={(r) => r.id}
+        emptyIcon={<ArrowDownLeft className="size-6" />}
+        empty={t.finance.noIncome}
+        columns={[
+          {
+            key: "cat",
+            header: t.finance.category,
+            primary: true,
+            cell: (r) => (
+              <>
+                <p className="text-ink"><span className="me-2 text-xs text-ink-3 tabular-nums">#{number(r.number)}</span>{catName(r.categoryId)}</p>
+                {(r.payer || r.note) && <p className="text-xs text-ink-3">{[r.payer, r.note].filter(Boolean).join(" · ")}</p>}
+              </>
+            ),
+          },
+          { key: "at", header: t.stockPages.date, cell: (r) => <span className="whitespace-nowrap">{dateTime(r.receivedAt)}</span> },
+          { key: "into", header: t.finance.into, cell: (r) => placeName(r.cashPlaceId) },
+          { key: "by", header: t.stockPages.by, cell: (r) => r.actorName },
+          { key: "amount", header: t.cash.amount, align: "end", cell: (r) => <span className="font-semibold tabular-nums text-ok">{money.format(r.amount, r.currency)}</span> },
+        ]}
+      />
       {adding && places.data && <ReceiveSheet shift={shift.data ?? null} places={places.data} onClose={() => setAdding(false)} />}
     </>
   );
