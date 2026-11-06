@@ -115,7 +115,13 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
       { key: "vans.track_self" },
       { key: "rep.deliver" },
       { key: "rep.collect" },
+      { key: "sell" },
+      { key: "sales.view", scope: "OWN" },
+      { key: "drawer.open" },
+      { key: "drawer.close", scope: "OWN" },
       { key: "customers.view" },
+      { key: "customers.edit" },
+      { key: "debt.collect" },
       { key: "items.view" },
       { key: "sell.wholesale_price" },
       { key: "sell.credit", limit: 50000 }, // up to $500.00

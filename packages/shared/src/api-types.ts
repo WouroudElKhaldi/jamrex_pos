@@ -199,6 +199,8 @@ export interface LocationDto {
   nameAr: string;
   nameEn: string;
   isSalesDefault: boolean;
+  /** VAN: the rep who sells from it */
+  employeeId: string | null;
   active: boolean;
 }
 
@@ -386,6 +388,10 @@ export interface SaleDto {
   shiftId: string;
   employeeName: string;
   customerName: string;
+  /** the customer on file, when one was picked */
+  customerId: string | null;
+  /** left on the customer's account, base minor units */
+  creditAmount: number;
   /** which prices the sale used: the shop's (retail) or a distributor's (wholesale) */
   priceList: PriceListKey;
   lines: SaleLineDto[];
@@ -411,6 +417,8 @@ export interface SaleReturnDto {
   employeeName: string;
   reason: string;
   total: number;
+  /** taken off the customer's debt instead of being paid back, base minor units */
+  creditAmount: number;
   refund: Record<string, number>;
   rates: Record<string, number>;
   roundingMilli: number;
@@ -457,7 +465,7 @@ export interface DayReportDto {
     averageBasket: number;
   };
   /** per currency, minor units of that currency, from the cash ledger of drawers and the safe */
-  cash: Record<string, { sales: number; change: number; refunds: number; expenses: number; otherIncome: number; transfers: number; differences: number; net: number }>;
+  cash: Record<string, { sales: number; change: number; refunds: number; expenses: number; otherIncome: number; debtPayments: number; transfers: number; differences: number; net: number }>;
   /** rounding kept (+) / given away (−) over the day, milli base minor units */
   roundingMilli: number;
   expenses: { count: number; byCurrency: Record<string, number> };
@@ -580,4 +588,99 @@ export interface StockHistoryRowDto {
   returned: number;
   adjusted: number;
   closing: number;
+}
+
+// ───────────── Customers & debts ─────────────
+
+export interface CustomerDto {
+  id: string;
+  name: string;
+  phone: string;
+  address: string;
+  taxNumber: string;
+  notes: string;
+  creditLimit: number;
+  active: boolean;
+  /** what they owe now, base minor units; negative when the shop owes them */
+  balance: number;
+}
+
+export type DebtMoveKind = "OPENING" | "SALE" | "PAYMENT" | "RETURN" | "VOID" | "WRITE_OFF";
+
+export interface OpenDebtDto {
+  saleId: string | null;
+  saleNumber: number | null;
+  at: string;
+  amount: number;
+  open: number;
+}
+
+export interface CustomerDetailDto extends CustomerDto {
+  /** debts not yet paid, oldest first; payments clear the oldest first */
+  openDebts: OpenDebtDto[];
+}
+
+export interface StatementLineDto {
+  id: string;
+  at: string;
+  kind: DebtMoveKind;
+  /** + owes more, − owes less */
+  amount: number;
+  /** balance after this line */
+  balance: number;
+  /** the sale or payment behind it */
+  refId: string | null;
+  number: number | null;
+  note: string;
+  actorName: string;
+}
+
+export interface DebtPaymentDto {
+  id: string;
+  number: number;
+  customerId: string;
+  at: string;
+  amount: number;
+  tendered: Record<string, number>;
+  change: Record<string, number>;
+  /** what the customer still owes after this payment */
+  balance: number;
+  employeeName: string;
+  note: string;
+}
+
+export interface ReceivableRowDto {
+  customerId: string;
+  name: string;
+  phone: string;
+  creditLimit: number;
+  balance: number;
+  current: number;
+  d31: number;
+  d61: number;
+  d91: number;
+  lastPaymentAt: string | null;
+}
+
+// ───────────── The phone app ─────────────
+
+/** Where this person's sales take stock from, and how much is there. */
+export interface MyStockDto {
+  location: { id: string; kind: LocationDto["kind"]; nameAr: string; nameEn: string } | null;
+  levels: Record<string, { sealed: number; loose: number }>;
+}
+
+export interface MyDayDto {
+  sales: number;
+  total: number;
+  /** left on customers' accounts today */
+  onCredit: number;
+  /** debts collected today, base minor units */
+  collected: number;
+  returns: number;
+}
+
+export interface PushKeyDto {
+  /** the public key a browser subscribes with */
+  publicKey: string;
 }

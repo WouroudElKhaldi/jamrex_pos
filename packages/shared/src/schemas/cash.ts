@@ -86,6 +86,8 @@ export interface ShiftCurrencySummary {
   refunds: number;
   expenses: number;
   otherIncome: number;
+  /** debts collected into this drawer */
+  debtPayments: number;
   transfersIn: number;
   transfersOut: number;
   countDiff: number;
@@ -95,7 +97,7 @@ export interface ShiftCurrencySummary {
 
 /** expected = opening + every movement since. Pure, so the screen and the server agree. */
 export function shiftExpected(s: Omit<ShiftCurrencySummary, "expected">): number {
-  return s.opening + s.sales + s.change + s.refunds + s.expenses + s.otherIncome + s.transfersIn + s.transfersOut + s.countDiff;
+  return s.opening + s.sales + s.change + s.refunds + s.expenses + s.otherIncome + s.debtPayments + s.transfersIn + s.transfersOut + s.countDiff;
 }
 
 export const expenseQuery = z.object({

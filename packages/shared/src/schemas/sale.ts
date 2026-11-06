@@ -21,6 +21,10 @@ export const saleInput = z
     discountBp: bp.default(0),
     /** optional, typed by the cashier; shown on the receipt */
     customerName: optionalText(60),
+    /** a customer on file: needed for anything left on their account */
+    customerId: id.optional(),
+    /** base minor units left on the customer's account; the rest is paid now (needs sell.credit) */
+    creditAmount: z.number().int().min(0).max(2_000_000_000).default(0),
     /** wholesale needs the sell.wholesale_price permission */
     priceList: priceListKey,
     tendered: z.record(currencyCode, cashAmount),
@@ -32,7 +36,9 @@ export const saleInput = z
      */
     expectedTotal: z.number().int().min(0),
   })
-  .refine((s) => Object.values(s.tendered).some((n) => n > 0) || s.expectedTotal === 0, { message: "nothing_tendered", path: ["tendered"] });
+  .refine((s) => Object.values(s.tendered).some((n) => n > 0) || s.expectedTotal === 0 || s.creditAmount >= s.expectedTotal, { message: "nothing_tendered", path: ["tendered"] })
+  .refine((s) => s.creditAmount === 0 || !!s.customerId, { message: "credit_needs_customer", path: ["customerId"] })
+  .refine((s) => s.creditAmount <= s.expectedTotal, { message: "credit_over_total", path: ["creditAmount"] });
 export type SaleInput = z.infer<typeof saleInput>;
 
 export const voidInput = z.object({ reason: text(200) });

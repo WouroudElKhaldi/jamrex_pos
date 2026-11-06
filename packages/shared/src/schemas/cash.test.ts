@@ -21,6 +21,11 @@ test("cash can't be transferred to the same place or as zero", () => {
 
 test("expected cash in a drawer", () => {
   // opened with 500,000; sold 2,000,000; gave 15,000 change; paid 400,000 generator; sent 1,500,000 to the safe
-  const expected = shiftExpected({ opening: 500_000, sales: 2_000_000, change: -15_000, refunds: 0, expenses: -400_000, otherIncome: 0, transfersIn: 0, transfersOut: -1_500_000, countDiff: 0 });
+  const expected = shiftExpected({ opening: 500_000, sales: 2_000_000, change: -15_000, refunds: 0, expenses: -400_000, otherIncome: 0, debtPayments: 0, transfersIn: 0, transfersOut: -1_500_000, countDiff: 0 });
   assert.equal(expected, 585_000);
+});
+
+test("debts collected into a drawer count towards what should be in it", () => {
+  const empty = { opening: 0, sales: 0, change: 0, refunds: 0, expenses: 0, otherIncome: 0, transfersIn: 0, transfersOut: 0, countDiff: 0 };
+  assert.equal(shiftExpected({ ...empty, opening: 1000, debtPayments: 2500 }), 3500);
 });

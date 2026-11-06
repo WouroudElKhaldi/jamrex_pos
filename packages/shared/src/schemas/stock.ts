@@ -89,6 +89,8 @@ export const locationInput = z.object({
   nameAr: z.string().trim().min(1).max(60),
   nameEn: z.string().trim().min(1).max(60),
   isSalesDefault: z.boolean().default(false),
+  /** VAN only: the rep who sells from it. Their sales take stock from here, not the shop floor. */
+  employeeId: id.nullable().default(null),
   active: z.boolean().default(true),
 });
 export type LocationInput = z.infer<typeof locationInput>;
