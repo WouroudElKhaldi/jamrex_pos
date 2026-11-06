@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCopyDump, planCatalogue, toCents } from "./miniyeh-map";
+import { parseCopyDump, planCatalogue, readTar, toCents } from "./miniyeh-map";
 
 const dump = [
   'COPY public."Category" (id, slug, "nameEn", "nameAr", "descEn", "descAr", image, "sortOrder", visible) FROM stdin;',
@@ -38,7 +38,7 @@ test("parses COPY blocks with nulls and escapes", () => {
 });
 
 test("one item per variant, with names, size, scent, category and image", () => {
-  const { categories, items } = planCatalogue(parseCopyDump(dump), "https://shop.example");
+  const { categories, items } = planCatalogue(parseCopyDump(dump));
   assert.equal(categories.find((c) => c.sourceKey === "miniyeh:category:c0")!.nameAr, "Home", "Arabic falls back to English");
   const [a, b] = items;
   assert.deepEqual(a, {
@@ -51,21 +51,33 @@ test("one item per variant, with names, size, scent, category and image", () => 
     variantEn: "Lemon",
     variantAr: "ليمون",
     categoryKey: "miniyeh:category:c0",
-    imageUrl: "https://shop.example/uploads/2026/09/b-sm.webp",
+    imagePath: "2026/09/b.webp",
     active: true,
     price: 150,
   });
-  assert.equal(b!.imageUrl, "https://shop.example/uploads/2026/09/a-sm.webp", "no option image: the product's first");
+  assert.equal(b!.imagePath, "2026/09/a.webp", "no option image: the product's first");
   assert.equal(b!.active, false);
   assert.equal(b!.sku, "BL-1");
-});
-
-test("no image base, no images", () => {
-  assert.equal(planCatalogue(parseCopyDump(dump), null).items[0]!.imageUrl, null);
 });
 
 test("prices to cents without float drift", () => {
   assert.equal(toCents("12.05"), 1205);
   assert.equal(toCents("0.1"), 10);
   assert.equal(toCents("24"), 2400);
+});
+
+test("reads regular files out of a tar archive", () => {
+  const header = (name: string, size: number, type: string) => {
+    const h = Buffer.alloc(512);
+    h.write(name, 0);
+    h.write(size.toString(8).padStart(11, "0"), 124);
+    h.write(type, 156);
+    h.write("ustar", 257);
+    return h;
+  };
+  const body = Buffer.from("photo-bytes");
+  const tar = Buffer.concat([header("./2026/", 0, "5"), header("./2026/09/a.webp", body.length, "0"), body, Buffer.alloc(512 - body.length), Buffer.alloc(1024)]);
+  const files = readTar(tar);
+  assert.deepEqual([...files.keys()], ["2026/09/a.webp"]);
+  assert.equal(files.get("2026/09/a.webp")!.toString(), "photo-bytes");
 });

@@ -52,7 +52,8 @@ export interface ItemPlan {
   variantAr: string;
   variantEn: string;
   categoryKey: string | null;
-  imageUrl: string | null;
+  /** the shop's upload path, e.g. "2026/09/ab12.webp" (relative to its uploads folder) */
+  imagePath: string | null;
   active: boolean;
   /** retail price of a single, in cents */
   price: number;
@@ -68,7 +69,7 @@ export function toCents(price: string): number {
   return Number(whole) * 100 + Number((frac + "00").slice(0, 2));
 }
 
-export function planCatalogue(tables: Tables, imageBase: string | null): { categories: CategoryPlan[]; items: ItemPlan[] } {
+export function planCatalogue(tables: Tables): { categories: CategoryPlan[]; items: ItemPlan[] } {
   const get = (n: string) => tables.get(n) ?? [];
   const categories = get("Category").map<CategoryPlan>((c) => ({
     sourceKey: `miniyeh:category:${c.id}`,
@@ -89,13 +90,6 @@ export function planCatalogue(tables: Tables, imageBase: string | null): { categ
   const firstImage = new Map<string, Row>();
   for (const im of [...get("ProductImage")].sort((a, b) => num(a.sortOrder) - num(b.sortOrder))) if (!firstImage.has(im.productId!)) firstImage.set(im.productId!, im);
 
-  const url = (path: string | null | undefined) => {
-    if (!path || !imageBase) return null;
-    if (/^https:\/\//.test(path)) return path;
-    const small = path.endsWith(".webp") ? path.slice(0, -5) + "-sm.webp" : path;
-    return `${imageBase.replace(/\/$/, "")}/uploads/${small.replace(/^\/+/, "")}`;
-  };
-
   const items: ItemPlan[] = [];
   for (const v of get("Variant")) {
     const p = products.get(v.productId!);
@@ -114,10 +108,29 @@ export function planCatalogue(tables: Tables, imageBase: string | null): { categ
       variantEn: t(option?.labelEn),
       variantAr: t(option?.labelAr) || t(option?.labelEn),
       categoryKey: catId ? `miniyeh:category:${catId}` : null,
-      imageUrl: url(image?.path),
+      imagePath: image?.path && !image.path.startsWith("/") && !image.path.startsWith("http") ? image.path : null,
       active: bool(p.active) && bool(v.active),
       price: toCents(v.price!),
     });
   }
   return { categories, items };
+}
+
+/**
+ * The regular files of an (uncompressed) tar archive, by path without a leading "./".
+ * Enough for the shop's uploads backup; no external tar needed (Git Bash tar misreads "C:").
+ */
+export function readTar(buf: Buffer): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  const text = (from: number, len: number) => buf.toString("utf8", from, from + len).replace(/\0[\s\S]*$/, "");
+  for (let at = 0; at + 512 <= buf.length; ) {
+    if (buf[at] === 0) break; // end-of-archive block
+    const size = parseInt(text(at + 124, 12).trim() || "0", 8);
+    const type = text(at + 156, 1);
+    const prefix = text(at + 257, 6).startsWith("ustar") ? text(at + 345, 155) : "";
+    const name = (prefix ? `${prefix}/` : "") + text(at, 100);
+    if (type === "0" || type === "") files.set(name.replace(/^\.\//, ""), buf.subarray(at + 512, at + 512 + size));
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return files;
 }
