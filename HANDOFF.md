@@ -131,31 +131,51 @@ Phase 1 so far:
   sheet is cut at its edge. `@page` can't follow content (`size: 80mm auto` is invalid and fell back to A4), so `printAtLength`
   measures the receipt and sets the exact page for that print. PDF check: one page, 80 mm wide. Not tried on a real thermal printer.
 
+- **Rep returns switch.** Settings → business: `sales.rules` (`repReturns`, `repReturnLimit`). When on, `rep.app` holders get `sell.return` (own sales, limited). Off by default.
+- **Catalogue details.** Sub-categories, brands, units, attributes: pages, item editor fields, API (`lookups.service.ts`).
+- **Margin by month** `/reports/margin`, from `s.total`/`r.total` less line costs; warns when sold lines have no cost.
+- **Document settings** (`modules/settings`, `Setting` table): `/settings/receipt`, `/settings/taxes`, `/settings/prefixes`. Tax decision: tax is inside the price, it never changes a total; each sale stores `taxBp` (that column existed from the first sales migration) and the receipt shows the tax inside the total. Prefixes change display only, numbers stay gap-free. Only sale and return numbers use prefixes so far.
+- **Appearance** `/settings/appearance`: per person (`Employee.appearance`), cached in `pos.appearance`; theme, text size, narrow menu.
+- **Status pages** (`ui/MessagePage.tsx`, `app/StatusPages.tsx`), same idea as mabeet: 404, no access, no internet, server down, crash, plus a slim offline bar. Wrong addresses no longer show the dashboard. A failed background refresh no longer takes the screen from someone mid-sale.
+- **Small edits.** Stock list shows the product photo; the menu lights only the closest match; hand cursor on everything clickable (`styles.css`); pages use the full width with small margins.
+- **Lists** (`ui/table.tsx`): `useServerList` (server filters and pages, `page`/`limit`, returns `total`), `useClientList` (browser), `FilterBar`, `DataTable` (table, or cards when the container is under 48rem), `Pager` (page numbers, 10/25/50/100 remembered in `pos.pageSize`). `/sales`, `/sales/returns`, `/stock/movements` now always return a page object, no more 200-row cap. Cursor paging still works for the till.
+- **Returns.** A sale's sheet lists what came back per return (items, condition, reason, who) and جزئي/كامل; the Returns page has the same marker, a "what came back" column and filters. `fullyReturnedSales()` in `returns.service.ts`.
+
 ## Git
 
 History was rewritten on 2026-11-06 at the owner's request: only `wouroudelkhaldi`, no co-author lines, small commits.
-Everything is committed; the working tree is clean. Nothing has been pushed.
+Nothing has been pushed.
 The owner's global `commit-msg` hook rejects any AI attribution in commit messages (and now runs correctly). Never bypass it.
 
 ## Next, in order
 
-0. On real phones over https: install the app, turn notifications on, send a test, and do one van sale end to end. Print one receipt on the
-   shop's thermal printer. Then the rest of what the friend's project (`diyaa-stock`) has that we don't: suppliers, purchase invoices,
-   supplier payments, returns to suppliers, sales by location/van, brands and product types. Its code can't be copied as it is: float
-   money, prices from the client, editable invoices, no permission checks. Bluetooth Classic printing can't work from a website; ask
-   for the printer model (print dialog, RawBT on Android, or a BLE printer). Decide whether reps may take returns (`sell.return`).
-1. Van tracking on a real phone over https: open `/trip` on the distributor's phone, check GPS accuracy, battery and
-   that the screen stays on; ask the owner whether the storage rule (25 m / 60 s) and trips-only tracking suit them.
-2. Test-print a label and scan it with a real scanner.
-3. Add cartons to the imported items (tick + "زيد كرتونة"), then receive opening stock and enter costs (all at 0 stock, no cost).
-   Enter wholesale carton prices for what distributors sell; grant `sell.wholesale_price` to the distributor's role.
-4. Margin by month report `/reports/margin` (still "soon" in the menu); can reuse `/reports/items` per month.
-5. Remaining Phase 1 settings: receipt and printing, taxes, document number prefixes, appearance (light/dark/system, compact menu, larger text, per person).
-6. Phase 2: suppliers, purchases and purchase orders, quotations, invoices, promotions and coupons, brands, sub-categories, units, attributes.
+**Check first.** The list conversion (last commit touching `ui/table.tsx`) passed typecheck, shared 62/62 and API 14/14, but it has NOT been run in a browser yet. Run through: paging, per-page, every filter, sale #18's sheet, the Returns page, and overflow at 360/768/1024/1920.
+
+Owner's open requests, in this order:
+
+1. **Move the remaining lists onto `DataTable` + `FilterBar`** (every table or list needs filters on any column, pages, per-page): `ReceiptsPage`, `CountsPage`, `CashPage`, `PaymentsPage`, `IncomePage`, `TransfersPage` (finance), `StatementPage`, `AccountsPage`, finance `CategoriesPage`, `StaffPage`, roles, `VansPage`, `LocationsPage`, branches, currencies, `LookupPages`, `CategoriesPage`, `ReceivablesPage`, `BestSellersPage`, `SalesByItemPage`, `StockHistoryPage`, `DayReportPage`, `MarginPage`, customer statement. Lists capped by the server (expenses 500, income 500, transfers 1000, shifts 50) must either page on the server or show `t.table.capped`.
+2. **Finish the missing pages, built on `DataTable`:** `/quotations` (sales.quote), `/invoices` (sales.invoice), `/suppliers` (suppliers.manage; payable ledger append-only, statement, pay with supplier.pay from a cash place), `/purchases`, `/purchase-orders` (po.create, po.approve), `/purchase-returns`, `/price-lists` (pricelists.manage), `/discounts`, `/coupons` (promotions.manage). Real pages, no shells. New money or stock tables need the append-only trigger and REVOKE. Also sales by location/van from the friend's project. Prefix kinds for these already exist.
+3. **ALL pages very responsive.** Sweep every route at 360, 768, 1024, 1920, Arabic and English, checking `scrollWidth` and looking at screenshots. Sheets, forms and the till too.
+4. **After all pages: better design.** More active elements, better animations, smoother moves between pages and sections, smoother opening of tables, pop-ups, sheets, sidebar groups. Keep it plain and professional (no sparkles, no glow). Respect `prefers-reduced-motion`.
+
+Then, on real devices:
+
+5. On real phones over https: install the app, turn notifications on, send a test, one van sale end to end. Push delivery is unverified. Print one receipt on the shop's thermal printer (ask for the model; Bluetooth Classic can't work from a website).
+6. Van tracking on a real phone: GPS accuracy, battery, screen stays on; ask whether 25 m / 60 s and trips-only tracking suit them.
+7. Test-print a label and scan it with a real scanner.
+8. Add cartons to imported items, receive opening stock, enter costs. Enter wholesale carton prices; grant `sell.wholesale_price` to the distributor's role.
+
+**Dev data to clean up.** Hadi has an OPEN shift on `TEST van drawer` (opened USD 5000, LBP 0; sales #18 and #19, return #6: close with USD about 5645, LBP 0). Test rows: sale #19 (tax 11%), brand Jamrex, unit Piece, attribute Material, sub-category Liquid. Rep returns are off, tax off, prefixes default. Never reset the dev database without asking.
 
 When a "soon" page gets built, remove its `soon` flag in `src/app/nav.tsx` and add the route in `src/main.tsx`.
 
 ## Gotchas
+
+- `Sale.taxBp` was in the first sales migration: check `schema.prisma` before adding a column. A failed `migrate deploy` must be cleared with `prisma migrate resolve --rolled-back <name>`.
+- Validation refusals are 422, not 400.
+- Filter definitions for `useServerList` go in `useMemo`. The `key` of a range filter gives `${key}Min`/`${key}Max`; a date filter sends `from`/`to`.
+- Audit dates use `dayStart`/`dayAfter` in the controller: importing them in `audit.service.ts` would be a circular import.
+- `/settings/documents` is open to any signed-in person on purpose (it's what they print).
 
 - Dates: DB is pinned to UTC; business days are Beirut days (`dayStart`/`dayAfter` in `apps/api/src/modules/cash/cash.service.ts`).
 - Money is integer minor units; costs are milli-minor. Display through `useMoney()`; amounts are wrapped in LTR isolates so signs don't flip in Arabic.
