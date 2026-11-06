@@ -2,19 +2,41 @@ import { useEffect, type ReactNode } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/i18n/i18n";
+import { ExportMenu, type Cell } from "./export";
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <div className={cn("rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]", className)}>{children}</div>;
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+/**
+ * A page title with its actions. `exportRows` adds the Export menu (Excel or CSV) in the same
+ * place on every page: header row first, then the data; the file is named after the page.
+ */
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  exportRows,
+  exportName,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  exportRows?: () => Cell[][] | Promise<Cell[][]>;
+  exportName?: string;
+}) {
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-ink-2">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {(actions || exportRows) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {exportRows && <ExportMenu rows={exportRows} filename={`${exportName ?? (typeof title === "string" ? title : "export")}_${new Date().toISOString().slice(0, 10)}`} />}
+          {actions}
+        </div>
+      )}
     </header>
   );
 }

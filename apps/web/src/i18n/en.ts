@@ -882,6 +882,6 @@ export const en: Dict = {
     appearance: "Appearance",
     phase: "Phase {n}",
   },
-  exporting: { export: "Export", excel: "Excel file (.xlsx)", csv: "CSV file", failed: "Export failed, please try again" },
+  exporting: { export: "Export", excel: "Excel file (.xlsx)", csv: "CSV file", failed: "Export failed, please try again", active: "Active", yes: "Yes", no: "No", pack: "Pack", date: "Date", time: "Time", number: "Number", by: "By", note: "Note", amount: "Amount", currency: "Currency" },
   time: { justNow: "just now", minutesAgo: "{n} min ago", hoursAgo: "{n} h ago", daysAgo: "{n} days ago" },
 };

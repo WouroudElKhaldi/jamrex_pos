@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, FileSpreadsheet, FileText } from "lucide-react";
 import { toCsv, toXlsx, type Cell, type Page } from "@pos/shared";
 import { api } from "@/lib/api";
+import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { Button } from "./controls";
 import { useToast } from "./toast";
@@ -19,6 +20,12 @@ function save(data: string | Uint8Array, type: string, filename: string): void {
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Minor units → a plain number in major units (12.5), for spreadsheet cells. */
+export function useMajor(): (minor: number | null | undefined, code?: string) => number | null {
+  const money = useMoney();
+  return (minor, code) => (minor == null ? null : minor / 10 ** ((code ? money.byCode.get(code) : money.base)?.minorUnits ?? 2));
 }
 
 /** Every page of a cursor-paged list (export wants all rows, not just what is on screen). */
