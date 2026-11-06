@@ -15,7 +15,7 @@ const refreshCash = (qc: ReturnType<typeof useQueryClient>) =>
   Promise.all([qc.invalidateQueries({ queryKey: ["shift"] }), qc.invalidateQueries({ queryKey: ["cash-places"] }), qc.invalidateQueries({ queryKey: ["expenses"] }), qc.invalidateQueries({ queryKey: ["shifts"] })]);
 
 /** Shared "amount in a currency" input for expense, income and hand-over. */
-function useAmountForm() {
+export function useAmountForm() {
   const money = useMoney();
   const active = money.currencies.filter((c) => c.active);
   const [currency, setCurrency] = useState(active.find((c) => !c.isBase)?.code ?? money.base?.code ?? "");
