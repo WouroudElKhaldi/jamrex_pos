@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Minus, Package, PauseCircle, Percent, Plus, ScanLine, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Clock, Languages, Minus, Package, PauseCircle, Percent, Plus, ScanLine, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
 import { fromBase, roundToStep, type HeldSaleDto, type ItemDto, type Page, type SaleDto, type ScanResultDto, type TillStateDto } from "@pos/shared";
 import { api, ApiFailure } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -16,6 +16,7 @@ import { lineFrom, pricedCurrencies, useCart } from "./cart";
 import { beep } from "./feedback";
 import { PaymentDialog } from "./PaymentDialog";
 import { ReceiptView } from "./Receipt";
+import { groupProducts, sizeOf, variantOf, VariantPicker, type ProductGroup } from "./VariantPicker";
 
 const tillQuery = { queryKey: ["till"], queryFn: () => api.get<TillStateDto>("/sales/till"), refetchInterval: 60_000 } as const;
 
@@ -42,11 +43,13 @@ export function SellPage() {
   const [receipt, setReceipt] = useState<SaleDto | null>(null);
   const [showHeld, setShowHeld] = useState(false);
   const [discountFor, setDiscountFor] = useState<string | "cart" | null>(null);
+  const [picking, setPicking] = useState<ProductGroup | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const search = useDeferredValue(text.trim());
 
   const currencies = useMemo(() => pricedCurrencies(money.currencies, till.data?.rates ?? {}), [money.currencies, till.data?.rates]);
   const blocked = !till.data?.shift || !till.data.rateConfirmedToday;
-  const sheetOpen = paying || !!receipt || showHeld || !!discountFor;
+  const sheetOpen = paying || !!receipt || showHeld || !!discountFor || !!picking;
 
   const focusScan = useCallback(() => {
     if (!sheetOpen) requestAnimationFrame(() => scanRef.current?.focus());
@@ -54,10 +57,11 @@ export function SellPage() {
   useEffect(focusScan, [focusScan, cart.lines.length]);
 
   // the item grid: a category, or what's being typed
+  const held = useQuery({ queryKey: ["held"], queryFn: () => api.get<HeldSaleDto[]>("/sales/held"), enabled: can("sell.hold") });
   const items = useQuery({
     queryKey: ["till-items", categoryId, search.length >= 2 ? search : ""],
     queryFn: () => {
-      const p = new URLSearchParams({ limit: "60" });
+      const p = new URLSearchParams({ limit: "200" });
       if (search.length >= 2 && !/^\d+\*$/.test(search)) p.set("q", search);
       else if (categoryId) p.set("categoryId", categoryId);
       return api.get<Page<ItemDto>>(`/items?${p}`);
@@ -109,7 +113,7 @@ export function SellPage() {
   onScanRef.current = onScan;
 
   const hold = useMutation({
-    mutationFn: () => api.post<HeldSaleDto>("/sales/held", { label: "", cart: cart.lines.map((l) => ({ packId: l.packId, qty: l.qty, discountBp: l.discountBp })), discountBp: cart.discountBp }),
+    mutationFn: () => api.post<HeldSaleDto>("/sales/held", { label: cart.customerName.trim(), cart: cart.lines.map((l) => ({ packId: l.packId, qty: l.qty, discountBp: l.discountBp })), discountBp: cart.discountBp }),
     onSuccess: async () => {
       cart.clear();
       await qc.invalidateQueries({ queryKey: ["held"] });
@@ -165,26 +169,43 @@ export function SellPage() {
 
   if (till.isPending || !money.ready) return <Spinner className="min-h-dvh" />;
 
+  const pieces = cart.lines.reduce((n, l) => n + l.qty, 0);
+  const heldCount = held.data?.length ?? 0;
+  const ar = locale === "ar";
+  // one tile per product; its sizes, scents/colours and packs are chosen in the pop-up
+  const tiles = groupProducts(items.data?.items ?? [], ar);
+  const categoryName = (id: string | null) => {
+    const c = categories.data?.find((x) => x.id === id);
+    return c ? pick(c) : "";
+  };
+
   return (
     <div className="flex h-dvh flex-col bg-canvas" onClick={(e) => (e.target as HTMLElement).closest("input,button,select,textarea,[role=dialog]") || focusScan()}>
       {/* ── top bar ── */}
-      <header className="flex h-14 shrink-0 items-center gap-4 border-b border-line bg-surface px-4">
-        <Link to="/" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink-2 hover:bg-surface-2">
-          <ArrowRight className="size-4 ltr:rotate-180" />
-          {t.sell.back}
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
+        <Link to="/" className="grid size-9 place-items-center rounded-xl text-ink-2 hover:bg-surface-2" aria-label={t.sell.back} title={t.sell.back}>
+          <ArrowRight className="size-5 ltr:rotate-180" />
         </Link>
-        <span className="font-semibold text-ink">{pick(me.business)}</span>
-        {till.data?.shift && <span className="text-sm text-ink-2">{f(t.cash.shift, { n: till.data.shift.number })} · {me.displayName}</span>}
-        <span className="ms-auto flex items-center gap-3 text-sm">
+        <span className="grid size-9 place-items-center rounded-xl bg-brand text-sm font-bold text-brand-ink">{pick(me.business).slice(0, 1)}</span>
+        <div className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate text-sm font-semibold text-ink">{pick(me.business)}</span>
+          {till.data?.shift && <span className="truncate text-xs text-ink-3">{f(t.cash.shift, { n: till.data.shift.number })} · {me.displayName}</span>}
+        </div>
+        <span className="ms-auto flex items-center gap-2 text-sm">
           {Object.entries(till.data?.rates ?? {}).map(([code, r]) => (
-            <span key={code} className="rounded-lg bg-surface-2 px-2.5 py-1 font-medium tabular-nums text-ink">
+            <span key={code} className="hidden rounded-xl border border-line px-3 py-1.5 font-medium tabular-nums text-ink-2 sm:inline">
               {f(t.sell.rate, { rate: money.format(r, code) })}
             </span>
           ))}
-          <button onClick={() => setShowHeld(true)} className="rounded-lg px-2.5 py-1 text-ink-2 hover:bg-surface-2">
-            {t.sell.held}
-          </button>
-          <button onClick={() => setLocale(locale === "ar" ? "en" : "ar")} className="rounded-lg px-2.5 py-1 font-semibold text-ink-2 hover:bg-surface-2">
+          {can("sell.hold") && (
+            <button onClick={() => setShowHeld(true)} className="flex items-center gap-2 rounded-xl border border-line px-3 py-1.5 text-ink-2 hover:border-brand hover:text-ink">
+              <PauseCircle className="size-4" />
+              {t.sell.held}
+              {heldCount > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-warn px-1.5 text-xs font-bold text-white">{heldCount}</span>}
+            </button>
+          )}
+          <button onClick={() => setLocale(locale === "ar" ? "en" : "ar")} className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold text-ink-2 hover:bg-surface-2">
+            <Languages className="size-4" />
             {t.shell.language}
           </button>
         </span>
@@ -232,13 +253,13 @@ export function SellPage() {
                 aria-label={t.sell.scan}
                 autoComplete="off"
                 spellCheck={false}
-                className="h-16 w-full rounded-2xl border-2 border-brand bg-surface ps-14 pe-4 text-xl text-ink shadow-sm placeholder:text-base placeholder:text-ink-3 focus:outline-none focus:ring-4 focus:ring-brand-soft"
+                className="h-14 w-full rounded-2xl border-2 border-line bg-surface ps-14 pe-4 text-lg text-ink shadow-sm transition placeholder:text-base placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand-soft"
               />
               {pendingQty && (
-                <span className="absolute end-4 top-1/2 -translate-y-1/2 rounded-lg bg-brand px-3 py-1 text-sm font-semibold text-brand-ink">{f(t.sell.qtyPending, { n: pendingQty })}</span>
+                <span className="absolute end-3 top-1/2 -translate-y-1/2 rounded-xl bg-brand px-3 py-1.5 text-sm font-semibold text-brand-ink">{f(t.sell.qtyPending, { n: pendingQty })}</span>
               )}
             </div>
-            <p className="-mt-1 text-xs text-ink-3">
+            <p className="-mt-1.5 px-1 text-xs text-ink-3">
               {t.sell.scanHint} · {t.sell.keyboard}
             </p>
             {notice && (
@@ -251,7 +272,7 @@ export function SellPage() {
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
               {[{ id: null as string | null, label: t.sell.favourites }, ...(categories.data ?? []).filter((c) => c.active && c.itemCount > 0).map((c) => ({ id: c.id, label: pick(c) }))].map((c) => (
                 <button
                   key={c.id ?? "all"}
@@ -259,80 +280,154 @@ export function SellPage() {
                     setCategoryId(c.id);
                     setText("");
                   }}
-                  className={cn("rounded-xl border px-4 py-2.5 text-sm font-medium transition", categoryId === c.id ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface text-ink-2 hover:border-brand")}
+                  className={cn("shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-medium transition", categoryId === c.id ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface text-ink-2 hover:border-brand hover:text-ink")}
                 >
                   {c.label}
                 </button>
               ))}
             </div>
 
-            <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2 overflow-y-auto pb-2">
-              {items.data?.items
-                .filter((i) => i.active)
-                .flatMap((i) => i.packs.filter((p) => p.active && p.price !== null).map((p) => ({ i, p })))
-                .map(({ i, p }) => (
+            <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3 overflow-y-auto pb-2">
+              {tiles.map((g) => {
+                const many = g.options.length > 1;
+                const only = g.options[0]!;
+                const detail = [sizeOf(only.item, ar), variantOf(only.item, ar)].filter(Boolean);
+                return (
                   <button
-                    key={p.id}
-                    onClick={() => addPack(i, p.id)}
-                    className="flex flex-col items-start gap-1 rounded-2xl border border-line bg-surface p-3 text-start transition hover:-translate-y-0.5 hover:border-brand hover:shadow-[var(--shadow-card)] active:translate-y-0"
+                    key={g.key}
+                    onClick={() => (many ? setPicking(g) : addPack(only.item, only.pack.id))}
+                    className={cn(
+                      "group flex flex-col overflow-hidden rounded-2xl border bg-surface text-start transition hover:shadow-[var(--shadow-card)] active:scale-[0.98]",
+                      many ? "border-brand/40 hover:border-brand" : "border-line hover:border-brand",
+                    )}
                   >
-                    <span className="grid size-9 place-items-center rounded-lg bg-surface-2 text-ink-3">
-                      {i.imageUrl ? <img src={i.imageUrl} alt="" className="size-full rounded-lg object-cover" referrerPolicy="no-referrer" /> : <Package className="size-4" />}
+                    <span className="relative grid aspect-[4/3] w-full place-items-center bg-white text-ink-3">
+                      {g.imageUrl ? <img src={g.imageUrl} alt="" loading="lazy" className="size-full object-contain p-2" referrerPolicy="no-referrer" /> : <Package className="size-8" />}
+                      {many && (
+                        <span className="absolute inset-x-2 bottom-2 flex flex-wrap gap-1">
+                          {g.sizes.length > 1 && <span className="rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-bold text-brand-ink">{f(t.sell.sizesCount, { n: g.sizes.length })}</span>}
+                          {g.variants.length > 1 && <span className="rounded-md bg-ink px-1.5 py-0.5 text-[11px] font-bold text-surface">{f(t.sell.variantsCount, { n: g.variants.length })}</span>}
+                          {g.sizes.length <= 1 && g.variants.length <= 1 && <span className="rounded-md bg-ink px-1.5 py-0.5 text-[11px] font-bold text-surface">{f(t.sell.packsCount, { n: g.options.length })}</span>}
+                        </span>
+                      )}
+                      {!many && only.pack.qtyBase > 1 && <span className="absolute start-2 top-2 rounded-md bg-ink/80 px-1.5 py-0.5 text-[11px] font-semibold text-surface">{pick(only.pack)} · {only.pack.qtyBase}</span>}
                     </span>
-                    <span className="line-clamp-2 text-sm font-medium leading-tight text-ink">{lineFrom(i, p, 1)[locale === "ar" ? "nameAr" : "nameEn"]}</span>
-                    {p.qtyBase > 1 && <span className="text-xs text-ink-3">{pick(p)} · {p.qtyBase}</span>}
-                    <span className="mt-auto text-base font-bold tabular-nums text-brand">{money.format(p.price)}</span>
+                    <span className="flex flex-1 flex-col gap-1 border-t border-line p-2.5">
+                      <span className="text-[11px] font-medium text-ink-3">{categoryName(g.first.categoryId)}</span>
+                      <span className="line-clamp-2 text-sm font-semibold leading-snug text-ink">{ar ? g.first.nameAr : g.first.nameEn}</span>
+                      {many ? (
+                        <span className="text-xs font-medium text-brand">{t.sell.tapToChoose}</span>
+                      ) : (
+                        detail.length > 0 && (
+                          <span className="flex flex-wrap gap-1">
+                            {detail.map((d) => (
+                              <span key={d} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2">{d}</span>
+                            ))}
+                          </span>
+                        )
+                      )}
+                      <span className="mt-auto pt-1 text-base font-bold tabular-nums text-brand">
+                        {g.minPrice === g.maxPrice ? money.format(g.minPrice) : f(t.sell.fromPrice, { price: money.format(g.minPrice) })}
+                      </span>
+                    </span>
                   </button>
-                ))}
+                );
+              })}
+              {items.isSuccess && tiles.length === 0 && <p className="col-span-full py-16 text-center text-sm text-ink-3">{t.sell.noItems}</p>}
             </div>
           </main>
 
           {/* ── the sale ── */}
-          <aside className="flex w-[27rem] shrink-0 flex-col border-s border-line bg-surface">
-            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <aside className="flex w-[26rem] shrink-0 flex-col border-s border-line bg-surface">
+            <div className="flex items-center gap-2 px-4 pt-4">
+              <ShoppingBag className="size-5 text-brand" aria-hidden />
               <h2 className="font-semibold text-ink">{t.sell.cart}</h2>
-              {cart.lines.length > 0 && (
-                <button onClick={() => window.confirm(t.sell.clearConfirm) && cart.clear()} className="text-sm text-ink-3 hover:text-danger">
-                  {t.sell.clear}
+              {pieces > 0 && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-2">{f(t.sell.heldItems, { n: pieces })}</span>}
+              {cart.lines.length > 0 &&
+                (confirmClear ? (
+                  <span className="ms-auto flex items-center gap-1 text-sm animate-in">
+                    <span className="text-ink-2">{t.sell.clearConfirm}</span>
+                    <button
+                      onClick={() => {
+                        cart.clear();
+                        setConfirmClear(false);
+                      }}
+                      className="rounded-lg bg-danger px-2.5 py-1 font-semibold text-white hover:brightness-110"
+                    >
+                      {t.sell.clearYes}
+                    </button>
+                    <button onClick={() => setConfirmClear(false)} className="rounded-lg px-2 py-1 text-ink-2 hover:bg-surface-2">
+                      {t.app.cancel}
+                    </button>
+                  </span>
+                ) : (
+                  <button onClick={() => setConfirmClear(true)} className="ms-auto rounded-lg px-2 py-1 text-sm text-ink-3 hover:bg-danger-soft hover:text-danger">
+                    {t.sell.clear}
+                  </button>
+                ))}
+            </div>
+
+            <label className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 focus-within:border-brand focus-within:bg-surface">
+              <UserRound className="size-4 shrink-0 text-ink-3" aria-hidden />
+              <input
+                value={cart.customerName}
+                onChange={(e) => cart.setCustomerName(e.target.value.slice(0, 60))}
+                onKeyDown={(e) => e.key === "Enter" && scanRef.current?.focus()}
+                placeholder={t.sell.customerName}
+                aria-label={t.sell.customerName}
+                autoComplete="off"
+                className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-3 focus:outline-none focus-visible:outline-none"
+              />
+              {cart.customerName && (
+                <button onClick={() => cart.setCustomerName("")} className="text-ink-3 hover:text-ink" aria-label={t.app.cancel}>
+                  <X className="size-4" />
                 </button>
               )}
-            </div>
-            <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
-              {cart.lines.length === 0 && <li className="p-10 text-center text-sm text-ink-3">{t.sell.empty}</li>}
+            </label>
+
+            <ul className="mt-3 min-h-0 flex-1 overflow-y-auto px-2">
+              {cart.lines.length === 0 && (
+                <li className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-ink-3">
+                  <ScanLine className="size-10 text-line" />
+                  {t.sell.empty}
+                </li>
+              )}
               {cart.lines.map((l, i) => (
-                <li key={l.packId} className={cn("px-4 py-3 animate-in", i === cart.lines.length - 1 && "bg-brand-soft/40")}>
+                <li key={l.packId} className={cn("rounded-xl px-2 py-2.5 animate-in", i === cart.lines.length - 1 ? "bg-brand-soft/50" : "hover:bg-surface-2")}>
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium leading-tight text-ink">{locale === "ar" ? l.nameAr : l.nameEn}</p>
-                      <p className="text-xs text-ink-3">
+                      <p className="text-sm font-medium leading-snug text-ink">{locale === "ar" ? l.nameAr : l.nameEn}</p>
+                      <p className="mt-0.5 text-xs text-ink-3">
                         {l.qtyBase > 1 && `${locale === "ar" ? l.packAr : l.packEn} (${l.qtyBase}) · `}
                         {money.format(l.unitPrice)}
-                        {l.discountBp > 0 && <span className="text-ok"> · −{l.discountBp / 100}%</span>}
+                        {l.discountBp > 0 && <span className="font-medium text-ok"> · −{l.discountBp / 100}%</span>}
                       </p>
                     </div>
                     <p className="text-sm font-bold tabular-nums text-ink">{money.format(cart.priced.lines[i]?.lineTotal ?? 0)}</p>
                   </div>
                   <div className="mt-2 flex items-center gap-1">
-                    <button onClick={() => cart.setQty(l.packId, l.qty - 1)} className="grid size-8 place-items-center rounded-lg border border-line text-ink-2 hover:bg-surface-2" aria-label="−">
-                      <Minus className="size-4" />
-                    </button>
-                    <input
-                      value={l.qty}
-                      onChange={(e) => cart.setQty(l.packId, Number(e.target.value.replace(/\D/g, "")) || 0)}
-                      inputMode="numeric"
-                      dir="ltr"
-                      aria-label={t.sell.qty}
-                      className="h-8 w-14 rounded-lg border border-line bg-surface text-center text-sm font-semibold tabular-nums text-ink"
-                    />
-                    <button onClick={() => cart.setQty(l.packId, l.qty + 1)} className="grid size-8 place-items-center rounded-lg border border-line text-ink-2 hover:bg-surface-2" aria-label="+">
-                      <Plus className="size-4" />
-                    </button>
+                    <div className="flex items-center rounded-lg border border-line bg-surface">
+                      <button onClick={() => cart.setQty(l.packId, l.qty - 1)} className="grid size-8 place-items-center text-ink-2 hover:text-ink" aria-label="−">
+                        <Minus className="size-4" />
+                      </button>
+                      <input
+                        value={l.qty}
+                        onChange={(e) => cart.setQty(l.packId, Number(e.target.value.replace(/\D/g, "")) || 0)}
+                        inputMode="numeric"
+                        dir="ltr"
+                        aria-label={t.sell.qty}
+                        className="h-8 w-11 border-x border-line bg-transparent text-center text-sm font-semibold tabular-nums text-ink focus:outline-none"
+                      />
+                      <button onClick={() => cart.setQty(l.packId, l.qty + 1)} className="grid size-8 place-items-center text-ink-2 hover:text-ink" aria-label="+">
+                        <Plus className="size-4" />
+                      </button>
+                    </div>
                     {can("sell.discount") && (
-                      <button onClick={() => setDiscountFor(l.packId)} className="ms-2 grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label={t.sell.lineDiscount}>
+                      <button onClick={() => setDiscountFor(l.packId)} className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink" aria-label={t.sell.lineDiscount} title={t.sell.lineDiscount}>
                         <Percent className="size-4" />
                       </button>
                     )}
-                    <button onClick={() => cart.remove(l.packId)} className="ms-auto grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-danger-soft hover:text-danger" aria-label={t.sell.remove}>
+                    <button onClick={() => cart.remove(l.packId)} className="ms-auto grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-danger-soft hover:text-danger" aria-label={t.sell.remove} title={t.sell.remove}>
                       <Trash2 className="size-4" />
                     </button>
                   </div>
@@ -340,43 +435,44 @@ export function SellPage() {
               ))}
             </ul>
 
-            <div className="border-t border-line p-4">
+            <div className="m-3 rounded-2xl bg-surface-2 p-4">
               {cart.priced.discount > 0 && (
-                <div className="mb-2 flex justify-between text-sm text-ink-2">
-                  <span>
-                    {t.sell.subtotal} {money.format(cart.priced.subtotal)}
-                  </span>
-                  <span className="text-ok">
-                    {t.sell.discount} {money.format(-cart.priced.discount)}
-                  </span>
+                <div className="mb-2 flex flex-col gap-1 border-b border-line pb-2 text-sm">
+                  <div className="flex justify-between text-ink-2">
+                    <span>{t.sell.subtotal}</span>
+                    <span className="tabular-nums">{money.format(cart.priced.subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between text-ok">
+                    <span>{t.sell.discount}</span>
+                    <span className="tabular-nums">{money.format(-cart.priced.discount)}</span>
+                  </div>
                 </div>
               )}
-              <div className="flex items-end justify-between">
-                <span className="text-sm text-ink-2">{t.sell.total}</span>
-                <span className="text-4xl font-bold tabular-nums tracking-tight text-ink">{money.format(cart.priced.total)}</span>
+              <div className="flex items-end justify-between gap-3">
+                <span className="text-sm font-medium text-ink-2">{t.sell.total}</span>
+                <div className="text-end">
+                  <p className="text-4xl font-bold tabular-nums tracking-tight text-ink">{money.format(cart.priced.total)}</p>
+                  {lbpEquivalents.map((x) => (
+                    <p key={x.code} className="text-base tabular-nums text-ink-2">
+                      {money.format(x.amount, x.code)}
+                    </p>
+                  ))}
+                </div>
               </div>
-              {lbpEquivalents.map((x) => (
-                <p key={x.code} className="text-end text-lg tabular-nums text-ink-2">
-                  {money.format(x.amount, x.code)}
-                </p>
-              ))}
-              <div className="mt-3 grid grid-cols-[auto_auto_1fr] gap-2">
-                {can("sell.discount") ? (
-                  <Button variant="secondary" size="lg" onClick={() => setDiscountFor("cart")} disabled={!cart.lines.length} aria-label={t.sell.cartDiscount}>
+              <div className="mt-4 flex gap-2">
+                {can("sell.discount") && (
+                  <Button variant="secondary" size="lg" onClick={() => setDiscountFor("cart")} disabled={!cart.lines.length} aria-label={t.sell.cartDiscount} title={t.sell.cartDiscount}>
                     <Percent className="size-5" />
                   </Button>
-                ) : (
-                  <span />
                 )}
-                {can("sell.hold") ? (
-                  <Button variant="secondary" size="lg" icon={<PauseCircle className="size-5" />} onClick={() => hold.mutate()} loading={hold.isPending} disabled={!cart.lines.length}>
+                {can("sell.hold") && (
+                  <Button variant="secondary" size="lg" icon={<PauseCircle className="size-5" />} onClick={() => hold.mutate()} loading={hold.isPending} disabled={!cart.lines.length} title="F8">
                     {t.sell.hold}
                   </Button>
-                ) : (
-                  <span />
                 )}
-                <Button size="lg" className="h-14 text-lg" onClick={() => setPaying(true)} disabled={!cart.lines.length || blocked}>
-                  {t.sell.pay} · F12
+                <Button size="lg" className="h-14 flex-1 text-lg" onClick={() => setPaying(true)} disabled={!cart.lines.length || blocked}>
+                  {t.sell.payNow}
+                  <kbd className="rounded-md bg-white/20 px-1.5 py-0.5 text-xs font-semibold">F12</kbd>
                 </Button>
               </div>
             </div>
@@ -398,7 +494,18 @@ export function SellPage() {
         />
       )}
       {receipt && <ReceiptView sale={receipt} onClose={() => setReceipt(null)} />}
-      {showHeld && <HeldSheet onClose={() => setShowHeld(false)} onResume={(lines, bp) => cart.replace(lines, bp)} hasCart={cart.lines.length > 0} />}
+      {picking && (
+        <VariantPicker
+          group={picking}
+          categoryName={categoryName(picking.first.categoryId)}
+          onClose={() => setPicking(null)}
+          onPick={(o) => {
+            addPack(o.item, o.pack.id);
+            setPicking(null);
+          }}
+        />
+      )}
+      {showHeld && <HeldSheet onClose={() => setShowHeld(false)} onResume={(lines, bp, name) => cart.replace(lines, bp, name)} hasCart={cart.lines.length > 0} />}
       {discountFor && (
         <DiscountSheet
           initial={discountFor === "cart" ? cart.discountBp : (cart.lines.find((l) => l.packId === discountFor)?.discountBp ?? 0)}
@@ -439,8 +546,8 @@ function DiscountSheet({ initial, title, onSave, onClose }: { initial: number; t
   );
 }
 
-function HeldSheet({ onClose, onResume, hasCart }: { onClose(): void; onResume(lines: ReturnType<typeof lineFrom>[], discountBp: number): void; hasCart: boolean }) {
-  const { t, ago } = useI18n();
+function HeldSheet({ onClose, onResume, hasCart }: { onClose(): void; onResume(lines: ReturnType<typeof lineFrom>[], discountBp: number, customerName: string): void; hasCart: boolean }) {
+  const { t, f, ago, number } = useI18n();
   const err = useErrorText();
   const qc = useQueryClient();
   const held = useQuery({ queryKey: ["held"], queryFn: () => api.get<HeldSaleDto[]>("/sales/held") });
@@ -453,10 +560,10 @@ function HeldSheet({ onClose, onResume, hasCart }: { onClose(): void; onResume(l
         const r = await api.get<ScanResultDto>(`/packs/${l.packId}`);
         lines.push({ ...lineFrom(r.item, r.pack, l.qty), discountBp: l.discountBp });
       }
-      return { lines, discountBp: h.discountBp };
+      return { lines, discountBp: h.discountBp, customerName: h.label };
     },
-    onSuccess: async ({ lines, discountBp }) => {
-      onResume(lines, discountBp);
+    onSuccess: async ({ lines, discountBp, customerName }) => {
+      onResume(lines, discountBp, customerName);
       await qc.invalidateQueries({ queryKey: ["held"] });
       onClose();
     },
@@ -467,12 +574,20 @@ function HeldSheet({ onClose, onResume, hasCart }: { onClose(): void; onResume(l
       {held.data?.length === 0 && <p className="py-10 text-center text-sm text-ink-3">{t.sell.noHeld}</p>}
       <ul className="flex flex-col gap-2">
         {held.data?.map((h) => (
-          <li key={h.id} className="flex items-center gap-3 rounded-xl border border-line px-4 py-3">
-            <div className="flex-1">
-              <p className="font-medium text-ink">{h.label || `${h.cart.reduce((n, l) => n + l.qty, 0)} ×`}</p>
-              <p className="text-xs text-ink-3">{ago(h.createdAt)}</p>
+          <li key={h.id} className="flex items-center gap-3 rounded-2xl border border-line px-4 py-3">
+            <span className={cn("grid size-10 shrink-0 place-items-center rounded-full", h.label ? "bg-brand-soft text-brand" : "bg-surface-2 text-ink-3")}>
+              <UserRound className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className={cn("truncate font-semibold", h.label ? "text-ink" : "text-ink-3")}>{h.label || t.sell.noCustomer}</p>
+              <p className="flex items-center gap-1.5 text-xs text-ink-3">
+                {f(t.sell.heldItems, { n: number(h.cart.reduce((n, l) => n + l.qty, 0)) })}
+                <span aria-hidden>·</span>
+                <Clock className="size-3" aria-hidden />
+                {ago(h.createdAt)}
+              </p>
             </div>
-            <Button size="sm" onClick={() => resume.mutate(h.id)} loading={resume.isPending} disabled={hasCart}>
+            <Button size="sm" onClick={() => resume.mutate(h.id)} loading={resume.isPending && resume.variables === h.id} disabled={hasCart}>
               {t.sell.resume}
             </Button>
           </li>
