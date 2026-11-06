@@ -1,11 +1,11 @@
 import { useDeferredValue, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Printer, Search } from "lucide-react";
+import { Printer, Search } from "lucide-react";
 import { useI18n } from "@/i18n/i18n";
-import { useSession } from "@/app/session";
 import { cn } from "@/lib/cn";
 import { Button, Input, Select } from "@/ui/controls";
 import { Card } from "@/ui/layout";
+import { ExportMenu, type Cell } from "@/ui/export";
 import { categoriesQuery } from "../products/ProductsPage";
 import { usePeriod } from "../finance/shared";
 
@@ -39,29 +39,12 @@ export function useReportFilters() {
   return { ...period, params, bar, matches };
 }
 
-/** Print, and download as CSV for Excel (only with reports.export). */
-export function ReportActions({ csv, filename }: { csv: () => string[][]; filename: string }) {
+/** Export (Excel or CSV, for everyone who can open the report) and print. */
+export function ReportActions({ csv, filename }: { csv: () => Cell[][]; filename: string }) {
   const { t } = useI18n();
-  const { can } = useSession();
-  const download = () => {
-    const text = csv()
-      .map((row) => row.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(","))
-      .join("\r\n");
-    // BOM so Excel opens Arabic text as UTF-8
-    const url = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
   return (
     <>
-      {can("reports.export") && (
-        <Button variant="secondary" icon={<Download className="size-4" />} onClick={download}>
-          {t.itemReports.exportCsv}
-        </Button>
-      )}
+      <ExportMenu rows={csv} filename={filename.replace(/[.]csv$/, "")} />
       <Button variant="secondary" icon={<Printer className="size-4" />} onClick={() => window.print()}>
         {t.itemReports.print}
       </Button>
