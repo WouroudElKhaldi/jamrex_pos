@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Package, X } from "lucide-react";
 import type { ItemDto, PackDto } from "@pos/shared";
 import { cn } from "@/lib/cn";
+import { ghostOnRemove } from "@/lib/motion";
 import { useMoney } from "@/lib/money";
 import { PerPiece } from "@/features/products/CartonsSheet";
 import type { PriceListKey } from "@pos/shared";
@@ -87,9 +88,9 @@ export function VariantPicker({ group, categoryName, priceList, onPick, onClose 
   const chip = (active: boolean) => cn("flex items-center gap-1.5 rounded-xl border-2 px-4 py-2.5 text-sm font-semibold transition", active ? "border-brand bg-brand-soft text-ink" : "border-line bg-surface text-ink-2 hover:border-brand/60 hover:text-ink");
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={name}>
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in" onClick={onClose} />
-      <div className="relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-surface shadow-[var(--shadow-pop)] pop-in">
+    <div ref={ghostOnRemove} className="fixed inset-0 z-50 grid place-items-center p-4" role="dialog" aria-modal="true" aria-label={name}>
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in" data-exit="fade" onClick={onClose} />
+      <div data-exit="pop" className="relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-surface shadow-[var(--shadow-pop)] pop-in">
         <div className="flex gap-4 border-b border-line p-5">
           <span className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white text-ink-3">
             {imageUrl ? <img src={imageUrl} alt="" className="size-full object-contain p-1.5" referrerPolicy="no-referrer" /> : <Package className="size-8" />}

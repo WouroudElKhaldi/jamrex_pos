@@ -3,6 +3,7 @@ import { AlertTriangle, Loader2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useI18n } from "@/i18n/i18n";
 import { ExportMenu, type Cell } from "./export";
+import { ghostOnRemove } from "@/lib/motion";
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return <div className={cn("rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]", className)}>{children}</div>;
@@ -93,9 +94,9 @@ export function Sheet({ open, onClose, title, children, footer, wide }: { open: 
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] fade-in" onClick={onClose} />
-      <div className={cn("absolute inset-y-0 end-0 flex w-full flex-col bg-surface shadow-[var(--shadow-pop)] sheet-in", wide ? "max-w-3xl" : "max-w-lg")}>
+    <div ref={ghostOnRemove} className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] fade-in" data-exit="fade" onClick={onClose} />
+      <div data-exit="sheet" className={cn("absolute inset-y-0 end-0 flex w-full flex-col bg-surface shadow-[var(--shadow-pop)] sheet-in", wide ? "max-w-3xl" : "max-w-lg")}>
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
           <h2 className="text-lg font-semibold text-ink">{title}</h2>
           <button onClick={onClose} className="rounded-lg p-1.5 text-ink-3 transition hover:bg-surface-2 hover:text-ink active:scale-90" aria-label="close">

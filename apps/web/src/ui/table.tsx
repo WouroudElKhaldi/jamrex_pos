@@ -8,7 +8,8 @@ import { useErrorText } from "@/lib/errors";
 import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { Button, Input, Select } from "./controls";
-import { Alert, Card, EmptyState, Spinner } from "./layout";
+import { Alert, Card, EmptyState } from "./layout";
+import { Skeleton } from "@/lib/motion";
 
 /**
  * Every list in the app goes through here: a filter bar above, rows in the middle (a table where
@@ -377,7 +378,7 @@ export function DataTable<T>({ list, columns, rowKey, onRow, expanded, empty, em
         <Button variant="secondary" onClick={list.retry}>{t.app.retry}</Button>
       </div>
     );
-  if (list.loading) return <Spinner />;
+  if (list.loading) return <TableSkeleton cols={Math.min(columns.length, 6)} />;
   if (list.rows.length === 0) return <EmptyState icon={emptyIcon ?? <ListFilter className="size-6" />} title={filtering ? t.table.noMatch : empty} action={filtering ? <Button variant="secondary" onClick={list.clear}>{t.table.clear}</Button> : undefined} />;
   const primary = columns.find((c) => c.primary) ?? columns[0]!;
   const others = columns.filter((c) => c !== primary && !c.tableOnly);
@@ -429,6 +430,33 @@ export function DataTable<T>({ list, columns, rowKey, onRow, expanded, empty, em
         </ul>
       </div>
       <Pager list={list} />
+    </div>
+  );
+}
+
+/** The shape of a table (or its cards on narrow screens) while the first page loads. */
+function TableSkeleton({ cols }: { cols: number }) {
+  const { t } = useI18n();
+  const widths = ["w-2/3", "w-1/2", "w-3/4", "w-2/5", "w-1/3", "w-1/2"];
+  return (
+    <div className="@container fade-in" role="status" aria-label={t.app.loading}>
+      <Card className="hidden overflow-hidden @3xl:block">
+        <div className="flex gap-4 bg-surface-2 px-4 py-3.5">{Array.from({ length: cols }, (_, c) => <Skeleton key={c} className="h-3 flex-1 opacity-60" />)}</div>
+        {Array.from({ length: 6 }, (_, r) => (
+          <div key={r} className="flex gap-4 border-t border-line px-4 py-4">
+            {Array.from({ length: cols }, (_, c) => <div key={c} className="flex-1"><Skeleton className={cn("h-3.5", widths[(r + c) % widths.length])} /></div>)}
+          </div>
+        ))}
+      </Card>
+      <div className="flex flex-col gap-2 @3xl:hidden">
+        {Array.from({ length: 4 }, (_, r) => (
+          <Card key={r} className="flex flex-col gap-2.5 p-4">
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-3 w-3/4" />
+            <Skeleton className="h-3 w-2/5" />
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }

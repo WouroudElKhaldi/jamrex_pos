@@ -9,6 +9,7 @@ import { useMoney } from "@/lib/money";
 import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Badge, Card } from "@/ui/layout";
+import { CountUp } from "@/lib/motion";
 import { RateReminder } from "../rates/RatesPage";
 import { itemLabel } from "../inventory/shared";
 import { usePlaceName, usePlaces } from "../finance/shared";
@@ -102,11 +103,11 @@ function TodayTiles({ day, yesterday, showMargin }: { day: DayReportDto; yesterd
     prev === undefined ? null : prev === 0 ? (s.net === 0 ? t.dashboard.sameAsYesterday : t.dashboard.noYesterday) : s.net === prev ? t.dashboard.sameAsYesterday : f(t.dashboard.vsYesterday, { p: `⁦${s.net > prev ? "+" : ""}${(((s.net - prev) / prev) * 100).toFixed(0)}%⁩` });
   return (
     <div className={cn("grid gap-3 sm:grid-cols-2", showMargin ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
-      <Tile label={t.dashboard.netSales} value={money.format(s.net)} hint={change} strong />
-      <Tile label={t.dashboard.receipts} value={number(s.count)} />
-      <Tile label={t.dashboard.avgBasket} value={money.format(s.averageBasket)} />
-      <Tile label={t.dashboard.returnsToday} value={money.format(s.returns.total)} hint={s.returns.count ? number(s.returns.count) : undefined} tone={s.returns.total ? "danger" : undefined} />
-      {showMargin && <Tile label={t.dashboard.marginToday} value={money.format(s.grossMargin)} hint={s.net ? `${((s.grossMargin / s.net) * 100).toFixed(1)}%` : undefined} tone="ok" />}
+      <Tile label={t.dashboard.netSales} value={<CountUp value={s.net} format={money.format} />} hint={change} strong />
+      <Tile label={t.dashboard.receipts} value={<CountUp value={s.count} format={number} />} />
+      <Tile label={t.dashboard.avgBasket} value={<CountUp value={s.averageBasket} format={money.format} />} />
+      <Tile label={t.dashboard.returnsToday} value={<CountUp value={s.returns.total} format={money.format} />} hint={s.returns.count ? number(s.returns.count) : undefined} tone={s.returns.total ? "danger" : undefined} />
+      {showMargin && <Tile label={t.dashboard.marginToday} value={<CountUp value={s.grossMargin} format={money.format} />} hint={s.net ? `${((s.grossMargin / s.net) * 100).toFixed(1)}%` : undefined} tone="ok" />}
     </div>
   );
 }
@@ -137,7 +138,7 @@ function HourChart({ hours }: { hours: DayReportDto["byHour"] }) {
       <div className="relative flex h-44 items-end gap-0.5 border-b border-line" dir="ltr" onMouseLeave={() => setHover(null)}>
         {slots.map((s) => (
           <div key={s.hour} className="relative flex h-full flex-1 items-end justify-center" onMouseEnter={() => setHover(s.hour)} aria-hidden>
-            <div className={cn("w-full max-w-6 rounded-t-[4px] transition-colors", hover === s.hour ? "bg-brand" : "bg-brand/70")} style={{ height: s.total ? `max(${(s.total / max) * 100}%, 3px)` : 0 }} />
+            <div className={cn("grow-up w-full max-w-6 rounded-t-[4px] transition-colors", hover === s.hour ? "bg-brand" : "bg-brand/70")} style={{ height: s.total ? `max(${(s.total / max) * 100}%, 3px)` : 0, animationDelay: `${s.hour * 18}ms` }} />
             {hover === s.hour && (
               <div className="pointer-events-none absolute bottom-full z-10 mb-1 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink shadow-[var(--shadow-pop)]" dir="auto">
                 {tip(s)}
@@ -243,7 +244,7 @@ function CashToday({ day }: { day: DayReportDto }) {
         {(entries.length ? entries : money.currencies.filter((c) => c.active).map((c) => [c.code, { net: 0 }] as const)).map(([cur, c]) => (
           <div key={cur} className="flex items-baseline justify-between">
             <dt className="text-sm text-ink-3">{cur}</dt>
-            <dd className={cn("text-lg font-semibold tabular-nums", c.net < 0 ? "text-danger" : "text-ink")}>{money.format(c.net, cur)}</dd>
+            <dd className={cn("text-lg font-semibold tabular-nums", c.net < 0 ? "text-danger" : "text-ink")}><CountUp value={c.net} format={(n) => money.format(n, cur)} /></dd>
           </div>
         ))}
       </dl>
@@ -341,7 +342,7 @@ function Worth() {
       {value.data && (
         <Link to="/inventory" className="group">
           <p className="text-xs text-ink-3">{t.dashboard.stockValue}</p>
-          <p className="text-2xl font-semibold tabular-nums text-ink group-hover:text-brand">{money.format(Math.round(value.data.valueMilli / 1000))}</p>
+          <p className="text-2xl font-semibold tabular-nums text-ink group-hover:text-brand"><CountUp value={Math.round(value.data.valueMilli / 1000)} format={money.format} /></p>
           <p className="text-xs text-ink-3">
             {f(t.dashboard.stockUnits, { n: number(value.data.units) })}
             {value.data.missingCost > 0 && <span className="text-warn"> · {f(t.dashboard.noCostItems, { n: number(value.data.missingCost) })}</span>}
@@ -351,7 +352,7 @@ function Worth() {
       {owe.data && (
         <Link to="/payables" className="group border-t border-line pt-4 first:border-t-0 first:pt-0">
           <p className="text-xs text-ink-3">{t.payables.total}</p>
-          <p className="text-2xl font-semibold tabular-nums text-ink group-hover:text-brand">{money.format(total)}</p>
+          <p className="text-2xl font-semibold tabular-nums text-ink group-hover:text-brand"><CountUp value={total} format={money.format} /></p>
           {overdue > 0 && <p className="text-xs font-medium text-danger">{t.payables.overdue}: {money.format(overdue)}</p>}
         </Link>
       )}
