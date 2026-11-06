@@ -9,6 +9,7 @@ import { useI18n } from "@/i18n/i18n";
 import { useSession } from "@/app/session";
 import { Button, Field, Input } from "@/ui/controls";
 import { Badge, Card, PageHeader, Spinner } from "@/ui/layout";
+import { useMajor } from "@/ui/export";
 
 const today = () => new Intl.DateTimeFormat("en-CA").format(new Date());
 const ROWS = ["sales", "change", "refunds", "expenses", "otherIncome", "transfers", "differences", "net"] as const;
@@ -29,9 +30,36 @@ export function DayReportPage() {
     return p ? pick(p) : "";
   };
 
+  const exMajor = useMajor();
+  // the day's summary, cash per currency and top sellers, as label / value rows
+  const exportRows = () => {
+    if (!r) return [[t.dayReport.title, date]];
+    const d = t.dayReport;
+    return [
+      [d.title, date],
+      [d.salesCount, r.sales.count],
+      [d.gross, exMajor(r.sales.gross)],
+      [d.discounts, exMajor(r.sales.discounts)],
+      [d.total, exMajor(r.sales.total)],
+      [d.returns, exMajor(r.sales.returns.total)],
+      [d.net, exMajor(r.sales.net)],
+      ...(can("reports.margin") ? [[d.margin, exMajor(r.sales.grossMargin)]] : []),
+      [d.basket, exMajor(r.sales.averageBasket)],
+      [],
+      [d.cashTitle, t.exporting.amount],
+      ...currencies.map((c) => [c, exMajor(r.cash[c]!.net, c)]),
+      [],
+      [d.topItems, t.sell.qty, t.exporting.amount],
+      ...r.topItems.map((i) => [pick(i), i.qtyBase, exMajor(i.amount)]),
+      [],
+      [d.byHour, d.salesCount, t.exporting.amount],
+      ...r.byHour.map((h) => [h.hour, h.count, exMajor(h.total)]),
+    ];
+  };
+
   return (
     <>
-      <PageHeader
+      <PageHeader exportRows={exportRows}
         title={t.dayReport.title}
         subtitle={t.dayReport.subtitle}
         actions={

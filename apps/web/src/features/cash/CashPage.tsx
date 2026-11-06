@@ -12,6 +12,7 @@ import { Button } from "@/ui/controls";
 import { Badge, Card, PageHeader, Spinner } from "@/ui/layout";
 import { PaymentSheet } from "../payments/PaymentSheet";
 import { CountSheet, HandOverSheet, IncomeSheet } from "./CashSheets";
+import { useMajor } from "@/ui/export";
 
 type SheetKind = "open" | "close" | "expense" | "income" | "handOver" | null;
 
@@ -23,9 +24,36 @@ export function CashPage() {
   const [sheet, setSheet] = useState<SheetKind>(null);
   const drawers = places.data?.filter((p) => p.kind === "DRAWER" && p.active) ?? [];
 
+  const exMajor = useMajor();
+  const { pick: exPick, dateTime: exDate } = useI18n();
+  // every closed shift with its counted, expected and variance per currency
+  const exportRows = async () => {
+    const shifts = await api.get<ShiftDto[]>("/cash/shifts");
+    const placeName = (id: string) => {
+      const p = places.data?.find((x) => x.id === id);
+      return p ? exPick(p) : "";
+    };
+    return [
+      [t.exporting.number, t.exporting.by, t.finance.account, t.exporting.date, t.exporting.time, t.exporting.currency, t.cash.counted, t.cash.expected, t.cash.variance],
+      ...shifts.flatMap((s) =>
+        (s.closing ?? [{ currency: "", counted: null as number | null, expected: null as number | null, variance: null as number | null }]).map((c) => [
+          s.number,
+          s.employeeName,
+          placeName(s.cashPlaceId),
+          exDate(s.openedAt),
+          s.closedAt ? exDate(s.closedAt) : t.dayReport.open,
+          c.currency,
+          c.counted == null ? null : exMajor(c.counted, c.currency),
+          c.expected == null ? null : exMajor(c.expected, c.currency),
+          c.variance == null ? null : exMajor(c.variance, c.currency),
+        ]),
+      ),
+    ];
+  };
+
   return (
     <>
-      <PageHeader title={t.cash.title} subtitle={t.cash.subtitle} />
+      <PageHeader exportRows={exportRows} title={t.cash.title} subtitle={t.cash.subtitle} />
       {shift.isPending || places.isPending ? (
         <Spinner />
       ) : (
