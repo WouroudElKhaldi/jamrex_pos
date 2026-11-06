@@ -1,4 +1,7 @@
-import { Controller, Get, Param, Post, Put } from "@nestjs/common";
+import { randomBytes } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Body, Controller, Get, Inject, Param, Post, Put } from "@nestjs/common";
 import {
   barcode,
   categoryInput,
@@ -13,7 +16,12 @@ import {
   type PriceHistoryDto,
   type ScanResultDto,
 } from "@pos/shared";
+import { ENV, type Env } from "../../config/env";
+import { AppError } from "../../core/http/app-error";
 import { IdParam, ZBody, ZQuery } from "../../core/http/zod.pipe";
+import { AuditService } from "../audit/audit.service";
+import { PrismaService } from "../../core/prisma/prisma.service";
+import { PHOTO_MAX_BYTES, sniffPhoto } from "./photo";
 import { RequirePermission } from "../auth/decorators";
 import { CategoriesService } from "./categories.service";
 import { ItemsService } from "./items.service";
@@ -23,7 +31,33 @@ export class CatalogueController {
   constructor(
     private readonly categories: CategoriesService,
     private readonly items: ItemsService,
+    private readonly db: PrismaService,
+    private readonly audit: AuditService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
+
+  // ── Photos ──
+
+  /**
+   * Store a product photo (raw image bytes, already resized by the browser) and return its URL
+   * for the item's imageUrl. Only real webp/jpeg/png bytes are kept, under a random name.
+   */
+  @RequirePermission("items.edit")
+  @Post("items/photo")
+  async uploadPhoto(@Body() body: unknown): Promise<{ url: string }> {
+    if (!Buffer.isBuffer(body) || body.length === 0) throw new AppError("validation_failed", { photo: ["not_an_image"] });
+    if (body.length > PHOTO_MAX_BYTES) throw new AppError("validation_failed", { photo: ["too_large"] });
+    const type = sniffPhoto(body);
+    if (!type) throw new AppError("validation_failed", { photo: ["not_an_image"] });
+    const month = new Date().toISOString().slice(0, 7).replace("-", "/");
+    const rel = `items/${month}/${randomBytes(12).toString("hex")}.${type}`;
+    const file = path.join(path.resolve(this.env.MEDIA_DIR), rel);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, body, { flag: "wx" });
+    const url = `/api/media/${rel}`;
+    await this.db.write((tx) => this.audit.record(tx, { action: "item.photo_upload", entity: "item", summary: url }));
+    return { url };
+  }
 
   // ── Categories ──
   @RequirePermission("items.view")

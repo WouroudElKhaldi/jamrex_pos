@@ -19,6 +19,8 @@ async function bootstrap(): Promise<void> {
   app.set("trust proxy", env.TRUST_PROXY);
   app.disable("x-powered-by");
   app.useBodyParser("json", { limit: "256kb" });
+  // product photos arrive as raw bytes (see POST /api/items/photo); the controller checks what they really are
+  app.useBodyParser("raw", { type: ["image/webp", "image/jpeg", "image/png"], limit: "3mb" });
   app.use(cookieParser());
   // the API only ever returns JSON, so the tightest possible policy applies
   app.use(
