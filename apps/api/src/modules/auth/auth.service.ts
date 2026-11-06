@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { ChangePasswordInput, LoginInput, MeDto, SessionDto } from "@pos/shared";
+import { DEFAULT_APPEARANCE, appearanceInput, type Appearance, type ChangePasswordInput, type LoginInput, type MeDto, type SessionDto } from "@pos/shared";
 import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService } from "../../core/prisma/prisma.service";
@@ -106,7 +106,13 @@ export class AuthService {
       branches: branches.map(toBranchDto),
       permissions: await this.access.effective(e.id, branchId),
       business: toBusinessDto(business),
+      appearance: { ...DEFAULT_APPEARANCE, ...(appearanceInput.partial().safeParse(e.appearance).data ?? {}) },
     };
+  }
+
+  async setAppearance(appearance: Appearance): Promise<void> {
+    const actor = RequestContextStore.get().actor!;
+    await this.db.employee.update({ where: { id: actor.employeeId }, data: { appearance } });
   }
 
   /** Changing your password signs out every other session of yours. */

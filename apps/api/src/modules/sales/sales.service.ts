@@ -23,6 +23,7 @@ import {
 import { RequestContextStore } from "../../core/context/request-context";
 import { AppError } from "../../core/http/app-error";
 import { nextNumber } from "../../core/numbering";
+import { currentTaxBp } from "../settings/settings.service";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AccessService } from "../access/access.service";
 import { AuditService } from "../audit/audit.service";
@@ -82,6 +83,7 @@ export class SalesService {
       employeeName: s.employeeName,
       customerName: s.customerName,
       customerId: s.customerId,
+      taxBp: s.taxBp,
       creditAmount: s.creditAmount,
       priceList: s.priceListId === WHOLESALE_LIST ? "wholesale" : "retail",
       lines: s.lines.map((l) => ({
@@ -233,6 +235,7 @@ export class SalesService {
           customerId: customer?.id ?? null,
           locationId: place.id,
           creditAmount: credit,
+          taxBp: await currentTaxBp(tx),
           priceListId: wholesale ? WHOLESALE_LIST : RETAIL_LIST,
           subtotal: cart.subtotal,
           discount: cart.discount,

@@ -1,6 +1,6 @@
 import { Controller, Delete, Get, HttpCode, Post, Put, Res } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import { changePasswordInput, locale, loginInput, type ChangePasswordInput, type LoginInput, type MeDto, type SessionDto } from "@pos/shared";
+import { appearanceInput, changePasswordInput, locale, loginInput, type Appearance, type ChangePasswordInput, type LoginInput, type MeDto, type SessionDto } from "@pos/shared";
 import type { Response } from "express";
 import { z } from "zod";
 import { IdParam, ZBody } from "../../core/http/zod.pipe";
@@ -51,6 +51,12 @@ export class AuthController {
   @HttpCode(204)
   setLocale(@ZBody(z.object({ locale })) body: { locale: "ar" | "en" }): Promise<void> {
     return this.auth.setLocale(body.locale);
+  }
+
+  @Put("appearance")
+  @HttpCode(204)
+  setAppearance(@ZBody(appearanceInput) body: Appearance): Promise<void> {
+    return this.auth.setAppearance(body);
   }
 
   @Get("sessions")

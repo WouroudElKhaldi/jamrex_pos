@@ -22,6 +22,8 @@ import { SetupController } from "./modules/setup/setup.controller";
 import { SetupService } from "./modules/setup/setup.service";
 import { SystemController } from "./modules/system/system.controller";
 import { CatalogueController } from "./modules/catalogue/catalogue.controller";
+import { SettingsController } from "./modules/settings/settings.controller";
+import { SettingsService } from "./modules/settings/settings.service";
 import { CatalogueRepo } from "./modules/catalogue/catalogue.repo";
 import { CategoriesService } from "./modules/catalogue/categories.service";
 import { ItemsService } from "./modules/catalogue/items.service";
@@ -57,7 +59,7 @@ import { PushService } from "./modules/push/push.service";
     // general request ceiling per client; sensitive routes set their own tighter limits
     ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 300 }]),
   ],
-  controllers: [SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, PushController],
+  controllers: [SettingsController, SetupController, AuthController, AccessController, BusinessController, AuditController, SystemController, CatalogueController, RatesController, StockController, CashController, FinanceController, SalesController, ReportsController, VansController, CustomersController, PushController],
   providers: [
     { provide: ENV, useFactory: () => loadEnv() },
     AuditService,
@@ -72,6 +74,7 @@ import { PushService } from "./modules/push/push.service";
     CategoriesService,
     ItemsService,
     LookupsService,
+    SettingsService,
     RatesService,
     StockLedger,
     StockService,
