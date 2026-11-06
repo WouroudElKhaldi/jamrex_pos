@@ -16,3 +16,4 @@ export * from "./schemas/stock.js";
 export * from "./schemas/cash.js";
 export * from "./money/sale.js";
 export * from "./schemas/sale.js";
+export * from "./text/code128.js";
