@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, CurrencyInput, LocationDto } from "@pos/shared";
+import type { BranchDto, BranchInput, BusinessDto, BusinessInput, CurrencyDto, CurrencyInput, LocationDto, LocationInput } from "@pos/shared";
 import { AppError } from "../../core/http/app-error";
 import { PrismaService, type Tx } from "../../core/prisma/prisma.service";
 import { AuditService } from "../audit/audit.service";
@@ -57,6 +57,20 @@ export class BusinessService {
   async locations(branchId?: string): Promise<LocationDto[]> {
     const rows = await this.db.location.findMany({ where: branchId ? { branchId } : {}, orderBy: [{ branchId: "asc" }, { kind: "asc" }] });
     return rows.map((l) => ({ id: l.id, branchId: l.branchId, kind: l.kind, nameAr: l.nameAr, nameEn: l.nameEn, isSalesDefault: l.isSalesDefault, active: l.active }));
+  }
+
+  /** Add or change a stock location of a branch. Only one location per branch takes till sales. */
+  saveLocation(id: string | null, branchId: string, input: LocationInput): Promise<LocationDto> {
+    return this.db.write(async (tx) => {
+      if (!(await tx.branch.findUnique({ where: { id: branchId } }))) throw new AppError("validation_failed", { branchId: ["unknown_branch"] });
+      if (input.isSalesDefault) await tx.location.updateMany({ where: { branchId, isSalesDefault: true, ...(id ? { id: { not: id } } : {}) }, data: { isSalesDefault: false } });
+      const before = id ? await tx.location.findUnique({ where: { id } }) : null;
+      if (id && (!before || before.branchId !== branchId)) throw new AppError("not_found");
+      if (before?.isSalesDefault && !input.isSalesDefault) throw new AppError("conflict", { isSalesDefault: ["need_sales_location"] });
+      const l = id ? await tx.location.update({ where: { id }, data: input }) : await tx.location.create({ data: { ...input, branchId } });
+      await this.audit.record(tx, { action: id ? "location.update" : "location.create", entity: "location", entityId: l.id, summary: l.nameEn, before, after: input });
+      return { id: l.id, branchId: l.branchId, kind: l.kind, nameAr: l.nameAr, nameEn: l.nameEn, isSalesDefault: l.isSalesDefault, active: l.active };
+    });
   }
 
   // ── Currencies ──

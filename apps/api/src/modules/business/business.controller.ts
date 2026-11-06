@@ -5,7 +5,9 @@ import {
   currencyCode,
   currencyInput,
   id as idSchema,
+  locationInput,
   type LocationDto,
+  type LocationInput,
   type BranchDto,
   type BranchInput,
   type BusinessDto,
@@ -52,6 +54,18 @@ export class BusinessController {
   @Get("locations")
   locations(@Query("branchId") branchId?: string): Promise<LocationDto[]> {
     return this.business.locations(branchId ? idSchema.parse(branchId) : undefined);
+  }
+
+  @RequirePermission("branches.manage")
+  @Post("branches/:id/locations")
+  createLocation(@IdParam() branchId: string, @ZBody(locationInput) input: LocationInput): Promise<LocationDto> {
+    return this.business.saveLocation(null, branchId, input);
+  }
+
+  @RequirePermission("branches.manage")
+  @Put("branches/:branchId/locations/:id")
+  updateLocation(@IdParam("branchId") branchId: string, @IdParam() id: string, @ZBody(locationInput) input: LocationInput): Promise<LocationDto> {
+    return this.business.saveLocation(id, branchId, input);
   }
 
   @Get("currencies")
