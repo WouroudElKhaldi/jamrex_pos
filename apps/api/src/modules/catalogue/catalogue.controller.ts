@@ -58,6 +58,12 @@ export class CatalogueController {
     return this.items.scan(barcode.parse(code));
   }
 
+  @RequirePermission("sell")
+  @Get("packs/:id")
+  pack(@IdParam() id: string): Promise<ScanResultDto> {
+    return this.items.byPack(id);
+  }
+
   @RequirePermission("items.view")
   @Get("items/:id")
   getItem(@IdParam() id: string): Promise<ItemDto> {

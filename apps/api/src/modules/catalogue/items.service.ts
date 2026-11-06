@@ -69,6 +69,14 @@ export class ItemsService {
     return { item: dto, pack };
   }
 
+  /** A pack by id → its item and current price (used to resume a held cart). */
+  async byPack(packId: string): Promise<ScanResultDto> {
+    const pack = await this.db.pack.findUnique({ where: { id: packId }, include: { item: { include: itemInclude } } });
+    if (!pack || !pack.active || !pack.item.active) throw new AppError("not_found");
+    const dto = (await this.repo.toDtos([pack.item], { withCost: false }))[0]!;
+    return { item: dto, pack: dto.packs.find((p) => p.id === packId)! };
+  }
+
   async priceHistory(itemId: string): Promise<PriceHistoryDto[]> {
     const rows = await this.db.priceChange.findMany({
       where: { pack: { itemId }, priceListId: RETAIL_LIST },
