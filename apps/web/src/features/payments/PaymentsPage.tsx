@@ -152,7 +152,7 @@ export function PaymentsPage() {
               cell: (e) => (
                 <span className="inline-flex flex-wrap items-center justify-end gap-1">
                   <Badge tone={STATUS_TONE[e.status]}>{t.cash.status[e.status]}</Badge>
-                  {can("cash.expense_approve") && e.status !== "APPROVED" && !e.mine && (
+                  {can("cash.expense_approve") && e.status !== "APPROVED" && (!e.mine || me.isOwner) && (
                     <>
                       <Button size="sm" onClick={() => review.mutate({ id: e.id, decision: "APPROVED" })}>{t.cash.approve}</Button>
                       <Button size="sm" variant="secondary" onClick={() => review.mutate({ id: e.id, decision: "QUESTION" })}>{t.cash.question}</Button>

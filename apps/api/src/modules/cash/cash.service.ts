@@ -400,13 +400,13 @@ export class CashService {
     return new Date(d.getTime() + 12 * 3_600_000); // midday: stays on the same calendar day
   }
 
-  /** Approve, reject or question. Nobody reviews their own expense. */
+  /** Approve, reject or question. Nobody reviews their own expense, except the owner. */
   async review(expenseId: string, input: ReviewInput): Promise<ExpenseDto> {
     const { branchId, actor } = this.ctx();
     await this.db.write(async (tx) => {
       const e = await tx.expense.findUnique({ where: { id: expenseId } });
       if (!e || e.branchId !== branchId) throw new AppError("not_found");
-      if (e.actorId === actor.employeeId) throw new AppError("forbidden", { _: ["cannot_review_own"] });
+      if (e.actorId === actor.employeeId && !actor.isOwner) throw new AppError("forbidden", { _: ["cannot_review_own"] });
       await tx.expenseReview.create({ data: { expenseId, decision: input.decision, note: input.note, actorId: actor.employeeId, actorName: actor.displayName } });
       await this.audit.record(tx, { action: `expense.${input.decision.toLowerCase()}`, entity: "expense", entityId: expenseId, summary: `#${e.number} ${input.decision}${input.note ? `: ${input.note}` : ""}` });
     });
