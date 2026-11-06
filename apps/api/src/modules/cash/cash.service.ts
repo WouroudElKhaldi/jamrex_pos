@@ -446,8 +446,13 @@ export class CashService {
       const shift = await this.myOpenShift(tx);
       if (!shift) throw new AppError("validation_failed", { _: ["no_open_shift"] });
       const rate = await this.rates.rateFor(input.currency, tx);
-      const ref = randomUUID();
-      await this.ledger.post(tx, [{ branchId, cashPlaceId: shift.cashPlaceId, shiftId: shift.id, currency: input.currency, amount: input.amount, kind: "OTHER_INCOME", rateUsed: rate, note: input.note, refType: "other_income", refId: ref }]);
+      const { actor } = this.ctx();
+      // a proper income record (no category), so it shows in the income list like any other
+      const number = await nextNumber(tx, "income", branchId);
+      const income = await tx.income.create({
+        data: { branchId, number, currency: input.currency, amount: BigInt(input.amount), rateUsed: rate, cashPlaceId: shift.cashPlaceId, shiftId: shift.id, note: input.note, actorId: actor.employeeId, actorName: actor.displayName },
+      });
+      await this.ledger.post(tx, [{ branchId, cashPlaceId: shift.cashPlaceId, shiftId: shift.id, currency: input.currency, amount: input.amount, kind: "OTHER_INCOME", rateUsed: rate, note: input.note, refType: "income", refId: income.id }]);
       await this.audit.record(tx, { action: "cash.other_income", entity: "shift", entityId: shift.id, summary: `${input.amount} ${input.currency}: ${input.note}` });
     });
   }
