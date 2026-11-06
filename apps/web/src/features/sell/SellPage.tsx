@@ -1,8 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Clock, Languages, Minus, Package, PauseCircle, Percent, Plus, ScanLine, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
-import { fromBase, roundToStep, type HeldSaleDto, type ItemDto, type Page, type SaleDto, type ScanResultDto, type TillStateDto } from "@pos/shared";
+import { AlertTriangle, ArrowRight, Clock, Languages, Minus, PauseCircle, Percent, Plus, ScanLine, Trash2, UserRound, X } from "lucide-react";
+import { fromBase, roundToStep, type HeldSaleDto, type ItemDto, type MyStockDto, type Page, type SaleDto, type ScanResultDto, type TillStateDto } from "@pos/shared";
 import { api, ApiFailure } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useErrorText } from "@/lib/errors";
@@ -17,7 +17,8 @@ import type { PriceListKey } from "@pos/shared";
 import { beep } from "./feedback";
 import { PaymentDialog } from "./PaymentDialog";
 import { ReceiptView } from "./Receipt";
-import { groupProducts, sizeOf, variantOf, VariantPicker, type ProductGroup } from "./VariantPicker";
+import { groupUnits, ProductTile } from "./ProductTile";
+import { groupProducts, VariantPicker, type ProductGroup } from "./VariantPicker";
 
 const tillQuery = { queryKey: ["till"], queryFn: () => api.get<TillStateDto>("/sales/till"), refetchInterval: 60_000 } as const;
 
@@ -33,6 +34,7 @@ export function SellPage() {
   const qc = useQueryClient();
   const till = useQuery(tillQuery);
   const categories = useQuery(categoriesQuery);
+  const stock = useQuery({ queryKey: ["my-stock"], queryFn: () => api.get<MyStockDto>("/sales/my-stock"), refetchInterval: 60_000 });
   const cart = useCart();
 
   const scanRef = useRef<HTMLInputElement>(null);
@@ -176,6 +178,12 @@ export function SellPage() {
   // one tile per product; its sizes, scents/colours and packs are chosen in the pop-up
   const tiles = groupProducts(items.data?.items ?? [], ar, cart.priceList);
   const wholesale = cart.priceList === "wholesale";
+  const categoryList = [{ id: null as string | null, label: t.sell.favourites, count: null as number | null }, ...(categories.data ?? []).filter((c) => c.active && c.itemCount > 0).map((c) => ({ id: c.id, label: pick(c), count: c.itemCount }))];
+  const pickCategory = (id: string | null) => {
+    setCategoryId(id);
+    setText("");
+  };
+  const cartCount = (g: ProductGroup) => cart.lines.reduce((n, l) => (g.options.some((o) => o.pack.id === l.packId) ? n + l.qty : n), 0);
   const categoryName = (id: string | null) => {
     const c = categories.data?.find((x) => x.id === id);
     return c ? pick(c) : "";
@@ -223,128 +231,99 @@ export function SellPage() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          {/* ── scan, categories, items ── */}
-          <main className="flex min-w-0 flex-1 flex-col gap-3 p-4">
-            {!till.data.rateConfirmedToday && (
-              <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-sm font-medium text-warn">
-                <AlertTriangle className="size-5" />
-                <span className="flex-1">{t.sell.rateNotConfirmed}</span>
-                {can("rate.set") ? (
-                  <Button size="sm" onClick={() => confirmRate.mutate()} loading={confirmRate.isPending}>
-                    {f(t.sell.confirmRate, { rate: Object.entries(till.data.rates).map(([c, r]) => money.format(r, c)).join(" · ") })}
-                  </Button>
-                ) : (
-                  <span>{t.sell.askManager}</span>
+          {/* ── categories: all of them in view on a wide screen ── */}
+          <nav className="hidden w-48 shrink-0 flex-col gap-0.5 overflow-y-auto border-e border-line bg-surface p-2 xl:flex" aria-label={t.sell.categories}>
+            {categoryList.map((c) => (
+              <button
+                key={c.id ?? "all"}
+                onClick={() => pickCategory(c.id)}
+                className={cn("flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-start text-sm transition", categoryId === c.id ? "bg-brand-soft font-semibold text-ink" : "font-medium text-ink-2 hover:bg-surface-2 hover:text-ink")}
+              >
+                <span className="min-w-0 truncate">{c.label}</span>
+                {c.count !== null && <span className="shrink-0 text-xs tabular-nums text-ink-3">{c.count}</span>}
+              </button>
+            ))}
+          </nav>
+
+          {/* ── scan and items ── */}
+          <main className="flex min-w-0 flex-1 flex-col">
+            <div className="flex flex-col gap-3 p-4 pb-3">
+              {!till.data.rateConfirmedToday && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl bg-warn-soft px-4 py-3 text-sm font-medium text-warn">
+                  <AlertTriangle className="size-5" />
+                  <span className="flex-1">{t.sell.rateNotConfirmed}</span>
+                  {can("rate.set") ? (
+                    <Button size="sm" onClick={() => confirmRate.mutate()} loading={confirmRate.isPending}>
+                      {f(t.sell.confirmRate, { rate: Object.entries(till.data.rates).map(([c, r]) => money.format(r, c)).join(" · ") })}
+                    </Button>
+                  ) : (
+                    <span>{t.sell.askManager}</span>
+                  )}
+                </div>
+              )}
+
+              <div className="relative">
+                <ScanLine className="pointer-events-none absolute start-4 top-1/2 size-5 -translate-y-1/2 text-brand" aria-hidden />
+                <input
+                  ref={scanRef}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void onScan();
+                    }
+                  }}
+                  placeholder={t.sell.scan}
+                  aria-label={t.sell.scan}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-12 w-full rounded-xl border border-line bg-surface ps-12 pe-4 text-base text-ink transition placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-soft"
+                />
+                {pendingQty && (
+                  <span className="absolute end-2 top-1/2 -translate-y-1/2 rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-brand-ink">{f(t.sell.qtyPending, { n: pendingQty })}</span>
                 )}
               </div>
-            )}
-
-            <div className="relative">
-              <ScanLine className="pointer-events-none absolute start-4 top-1/2 size-6 -translate-y-1/2 text-brand" aria-hidden />
-              <input
-                ref={scanRef}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void onScan();
-                  }
-                }}
-                placeholder={t.sell.scan}
-                aria-label={t.sell.scan}
-                autoComplete="off"
-                spellCheck={false}
-                className="h-14 w-full rounded-2xl border-2 border-line bg-surface ps-14 pe-4 text-lg text-ink shadow-sm transition placeholder:text-base placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand-soft"
-              />
-              {pendingQty && (
-                <span className="absolute end-3 top-1/2 -translate-y-1/2 rounded-xl bg-brand px-3 py-1.5 text-sm font-semibold text-brand-ink">{f(t.sell.qtyPending, { n: pendingQty })}</span>
-              )}
-            </div>
-            <p className="-mt-1.5 px-1 text-xs text-ink-3">
-              {t.sell.scanHint} · {t.sell.keyboard}
-            </p>
-            {notice && (
-              <div className="flex items-center gap-2 rounded-xl bg-danger-soft px-4 py-2.5 text-sm font-medium text-danger animate-in">
-                <AlertTriangle className="size-4" />
-                <span className="flex-1">{notice}</span>
-                <button onClick={() => setNotice(null)} aria-label="close">
-                  <X className="size-4" />
-                </button>
-              </div>
-            )}
-
-            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
-              {[{ id: null as string | null, label: t.sell.favourites }, ...(categories.data ?? []).filter((c) => c.active && c.itemCount > 0).map((c) => ({ id: c.id, label: pick(c) }))].map((c) => (
-                <button
-                  key={c.id ?? "all"}
-                  onClick={() => {
-                    setCategoryId(c.id);
-                    setText("");
-                  }}
-                  className={cn("shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-medium transition", categoryId === c.id ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface text-ink-2 hover:border-brand hover:text-ink")}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3 overflow-y-auto pb-2">
-              {tiles.map((g) => {
-                const many = g.options.length > 1;
-                const only = g.options[0]!;
-                const detail = [sizeOf(only.item, ar), variantOf(only.item, ar)].filter(Boolean);
-                return (
-                  <button
-                    key={g.key}
-                    onClick={() => (many ? setPicking(g) : addPack(only.item, only.pack.id))}
-                    className={cn(
-                      "group flex flex-col overflow-hidden rounded-2xl border bg-surface text-start transition hover:shadow-[var(--shadow-card)] active:scale-[0.98]",
-                      many ? "border-brand/40 hover:border-brand" : "border-line hover:border-brand",
-                    )}
-                  >
-                    <span className="relative grid aspect-[4/3] w-full place-items-center bg-white text-ink-3">
-                      {g.imageUrl ? <img src={g.imageUrl} alt="" loading="lazy" className="size-full object-contain p-2" referrerPolicy="no-referrer" /> : <Package className="size-8" />}
-                      {many && (
-                        <span className="absolute inset-x-2 bottom-2 flex flex-wrap gap-1">
-                          {g.sizes.length > 1 && <span className="rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-bold text-brand-ink">{f(t.sell.sizesCount, { n: g.sizes.length })}</span>}
-                          {g.variants.length > 1 && <span className="rounded-md bg-ink px-1.5 py-0.5 text-[11px] font-bold text-surface">{f(t.sell.variantsCount, { n: g.variants.length })}</span>}
-                          {g.sizes.length <= 1 && g.variants.length <= 1 && <span className="rounded-md bg-ink px-1.5 py-0.5 text-[11px] font-bold text-surface">{f(t.sell.packsCount, { n: g.options.length })}</span>}
-                        </span>
-                      )}
-                      {!many && only.pack.qtyBase > 1 && <span className="absolute start-2 top-2 rounded-md bg-ink/80 px-1.5 py-0.5 text-[11px] font-semibold text-surface">{pick(only.pack)} · {only.pack.qtyBase}</span>}
-                    </span>
-                    <span className="flex flex-1 flex-col gap-1 border-t border-line p-2.5">
-                      <span className="text-[11px] font-medium text-ink-3">{categoryName(g.first.categoryId)}</span>
-                      <span className="line-clamp-2 text-sm font-semibold leading-snug text-ink">{ar ? g.first.nameAr : g.first.nameEn}</span>
-                      {many ? (
-                        <span className="text-xs font-medium text-brand">{t.sell.tapToChoose}</span>
-                      ) : (
-                        detail.length > 0 && (
-                          <span className="flex flex-wrap gap-1">
-                            {detail.map((d) => (
-                              <span key={d} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2">{d}</span>
-                            ))}
-                          </span>
-                        )
-                      )}
-                      <span className="mt-auto pt-1 text-base font-bold tabular-nums text-brand">
-                        {g.minPrice === g.maxPrice ? money.format(g.minPrice) : f(t.sell.fromPrice, { price: money.format(g.minPrice) })}
-                      </span>
-                    </span>
+              {notice && (
+                <div className="flex items-center gap-2 rounded-xl bg-danger-soft px-4 py-2.5 text-sm font-medium text-danger animate-in">
+                  <AlertTriangle className="size-4" />
+                  <span className="flex-1">{notice}</span>
+                  <button onClick={() => setNotice(null)} aria-label="close">
+                    <X className="size-4" />
                   </button>
-                );
-              })}
+                </div>
+              )}
+
+              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 [scrollbar-width:none] xl:hidden">
+                {categoryList.map((c) => (
+                  <button
+                    key={c.id ?? "all"}
+                    onClick={() => pickCategory(c.id)}
+                    className={cn("shrink-0 whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-sm font-medium transition", categoryId === c.id ? "border-brand bg-brand text-brand-ink" : "border-line bg-surface text-ink-2 hover:border-brand hover:text-ink")}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3 overflow-y-auto px-4 pb-4">
+              {tiles.map((g) => (
+                <ProductTile key={g.key} group={g} units={groupUnits(g, stock.data?.levels)} inCart={cartCount(g)} onPick={() => (g.options.length > 1 ? setPicking(g) : addPack(g.options[0]!.item, g.options[0]!.pack.id))} />
+              ))}
               {items.isSuccess && tiles.length === 0 && <p className="col-span-full py-16 text-center text-sm text-ink-3">{t.sell.noItems}</p>}
             </div>
+
+            <p className="hidden shrink-0 truncate border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-3 lg:block">
+              {t.sell.keyboard} · {t.sell.scanHint}
+            </p>
           </main>
 
           {/* ── the sale ── */}
-          <aside className="flex w-[26rem] shrink-0 flex-col border-s border-line bg-surface">
-            <div className="flex items-center gap-2 px-4 pt-4">
-              <ShoppingBag className="size-5 text-brand" aria-hidden />
+          <aside className="flex w-80 shrink-0 flex-col border-s border-line bg-surface lg:w-[23rem] 2xl:w-[26rem]">
+            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
               <h2 className="font-semibold text-ink">{t.sell.cart}</h2>
-              {pieces > 0 && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-2">{f(t.sell.heldItems, { n: pieces })}</span>}
+              {pieces > 0 && <span className="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-2">{f(t.sell.heldItems, { n: pieces })}</span>}
               {cart.lines.length > 0 &&
                 (confirmClear ? (
                   <span className="ms-auto flex items-center gap-1 text-sm animate-in">
@@ -369,66 +348,57 @@ export function SellPage() {
                 ))}
             </div>
 
-            {can("sell.wholesale_price") && (
-              <div className="mx-4 mt-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label={t.sell.priceList}>
-                {(["retail", "wholesale"] as PriceListKey[]).map((k) => (
-                  <button
-                    key={k}
-                    role="radio"
-                    aria-checked={cart.priceList === k}
-                    onClick={() => cart.setPriceList(k)}
-                    className={cn(
-                      "rounded-lg py-2 text-sm font-semibold transition",
-                      cart.priceList === k ? (k === "wholesale" ? "bg-warn text-white shadow-sm" : "bg-surface text-ink shadow-sm") : "text-ink-3 hover:text-ink",
-                    )}
-                  >
-                    {k === "retail" ? t.sell.retail : t.sell.wholesale}
-                  </button>
-                ))}
-              </div>
-            )}
-            {wholesale && <p className="mx-4 mt-2 rounded-lg bg-warn-soft px-3 py-1.5 text-xs font-medium text-warn">{t.sell.wholesaleOn}</p>}
-
-            <label className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 focus-within:border-brand focus-within:bg-surface">
-              <UserRound className="size-4 shrink-0 text-ink-3" aria-hidden />
-              <input
-                value={cart.customerName}
-                onChange={(e) => cart.setCustomerName(e.target.value.slice(0, 60))}
-                onKeyDown={(e) => e.key === "Enter" && scanRef.current?.focus()}
-                placeholder={t.sell.customerName}
-                aria-label={t.sell.customerName}
-                autoComplete="off"
-                className="h-10 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-3 focus:outline-none focus-visible:outline-none"
-              />
-              {cart.customerName && (
-                <button onClick={() => cart.setCustomerName("")} className="text-ink-3 hover:text-ink" aria-label={t.app.cancel}>
-                  <X className="size-4" />
-                </button>
+            <div className="flex shrink-0 flex-col gap-2 border-b border-line p-3">
+              {can("sell.wholesale_price") && (
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-0.5" role="radiogroup" aria-label={t.sell.priceList}>
+                  {(["retail", "wholesale"] as PriceListKey[]).map((k) => (
+                    <button
+                      key={k}
+                      role="radio"
+                      aria-checked={cart.priceList === k}
+                      onClick={() => cart.setPriceList(k)}
+                      className={cn("rounded-md py-1.5 text-sm font-semibold transition", cart.priceList === k ? (k === "wholesale" ? "bg-warn text-white shadow-sm" : "bg-surface text-ink shadow-sm") : "text-ink-3 hover:text-ink")}
+                    >
+                      {k === "retail" ? t.sell.retail : t.sell.wholesale}
+                    </button>
+                  ))}
+                </div>
               )}
-            </label>
+              {wholesale && <p className="rounded-lg bg-warn-soft px-3 py-1.5 text-xs font-medium text-warn">{t.sell.wholesaleOn}</p>}
+              <label className="flex items-center gap-2 rounded-lg border border-line px-3 focus-within:border-brand">
+                <UserRound className="size-4 shrink-0 text-ink-3" aria-hidden />
+                <input
+                  value={cart.customerName}
+                  onChange={(e) => cart.setCustomerName(e.target.value.slice(0, 60))}
+                  onKeyDown={(e) => e.key === "Enter" && scanRef.current?.focus()}
+                  placeholder={t.sell.customerName}
+                  aria-label={t.sell.customerName}
+                  autoComplete="off"
+                  className="h-9 min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-3 focus:outline-none focus-visible:outline-none"
+                />
+                {cart.customerName && (
+                  <button onClick={() => cart.setCustomerName("")} className="text-ink-3 hover:text-ink" aria-label={t.app.cancel}>
+                    <X className="size-4" />
+                  </button>
+                )}
+              </label>
+            </div>
 
-            <ul className="mt-3 min-h-0 flex-1 overflow-y-auto px-2">
+            <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
               {cart.lines.length === 0 && (
-                <li className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-ink-3">
-                  <ScanLine className="size-10 text-line" />
+                <li className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-ink-3">
+                  <ScanLine className="size-9 text-ink-3" aria-hidden />
                   {t.sell.empty}
                 </li>
               )}
               {cart.lines.map((l, i) => (
-                <li key={l.packId} className={cn("rounded-xl px-2 py-2.5 animate-in", i === cart.lines.length - 1 ? "bg-brand-soft/50" : "hover:bg-surface-2")}>
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium leading-snug text-ink">{locale === "ar" ? l.nameAr : l.nameEn}</p>
-                      <p className="mt-0.5 text-xs text-ink-3">
-                        {l.qtyBase > 1 && `${locale === "ar" ? l.packAr : l.packEn} (${l.qtyBase}) · `}
-                        {money.format(l.unitPrice)}
-                        {l.discountBp > 0 && <span className="font-medium text-ok"> · −{l.discountBp / 100}%</span>}
-                      </p>
-                    </div>
-                    <p className="text-sm font-bold tabular-nums text-ink">{money.format(cart.priced.lines[i]?.lineTotal ?? 0)}</p>
+                <li key={l.packId} className={cn("px-4 py-3 animate-in", i === cart.lines.length - 1 && "bg-brand-soft/40")}>
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 text-sm font-semibold leading-5 text-ink">{locale === "ar" ? l.nameAr : l.nameEn}</p>
+                    <p className="shrink-0 text-sm font-bold tabular-nums text-ink">{money.format(cart.priced.lines[i]?.lineTotal ?? 0)}</p>
                   </div>
-                  <div className="mt-2 flex items-center gap-1">
-                    <div className="flex items-center rounded-lg border border-line bg-surface">
+                  <div className="mt-2 flex items-center gap-2">
+                    <div className="flex items-center rounded-lg border border-line bg-surface" dir="ltr">
                       <button onClick={() => cart.setQty(l.packId, l.qty - 1)} className="grid size-8 place-items-center text-ink-2 hover:text-ink" aria-label="−">
                         <Minus className="size-4" />
                       </button>
@@ -436,20 +406,24 @@ export function SellPage() {
                         value={l.qty}
                         onChange={(e) => cart.setQty(l.packId, Number(e.target.value.replace(/\D/g, "")) || 0)}
                         inputMode="numeric"
-                        dir="ltr"
                         aria-label={t.sell.qty}
-                        className="h-8 w-11 border-x border-line bg-transparent text-center text-sm font-semibold tabular-nums text-ink focus:outline-none"
+                        className="h-8 w-10 border-x border-line bg-transparent text-center text-sm font-semibold tabular-nums text-ink focus:outline-none"
                       />
                       <button onClick={() => cart.setQty(l.packId, l.qty + 1)} className="grid size-8 place-items-center text-ink-2 hover:text-ink" aria-label="+">
                         <Plus className="size-4" />
                       </button>
                     </div>
+                    <p className="min-w-0 flex-1 truncate text-xs text-ink-3">
+                      {l.qtyBase > 1 && `${locale === "ar" ? l.packAr : l.packEn} (${l.qtyBase}) · `}
+                      {money.format(l.unitPrice)}
+                      {l.discountBp > 0 && <span className="font-medium text-ok"> · −{l.discountBp / 100}%</span>}
+                    </p>
                     {can("sell.discount") && (
-                      <button onClick={() => setDiscountFor(l.packId)} className="grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-surface hover:text-ink" aria-label={t.sell.lineDiscount} title={t.sell.lineDiscount}>
+                      <button onClick={() => setDiscountFor(l.packId)} className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label={t.sell.lineDiscount} title={t.sell.lineDiscount}>
                         <Percent className="size-4" />
                       </button>
                     )}
-                    <button onClick={() => cart.remove(l.packId)} className="ms-auto grid size-8 place-items-center rounded-lg text-ink-3 hover:bg-danger-soft hover:text-danger" aria-label={t.sell.remove} title={t.sell.remove}>
+                    <button onClick={() => cart.remove(l.packId)} className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-3 hover:bg-danger-soft hover:text-danger" aria-label={t.sell.remove} title={t.sell.remove}>
                       <Trash2 className="size-4" />
                     </button>
                   </div>
@@ -457,9 +431,9 @@ export function SellPage() {
               ))}
             </ul>
 
-            <div className="m-3 rounded-2xl bg-surface-2 p-4">
+            <div className="shrink-0 border-t border-line bg-surface-2 p-4">
               {cart.priced.discount > 0 && (
-                <div className="mb-2 flex flex-col gap-1 border-b border-line pb-2 text-sm">
+                <div className="mb-3 flex flex-col gap-1 border-b border-line pb-3 text-sm">
                   <div className="flex justify-between text-ink-2">
                     <span>{t.sell.subtotal}</span>
                     <span className="tabular-nums">{money.format(cart.priced.subtotal)}</span>
@@ -470,33 +444,35 @@ export function SellPage() {
                   </div>
                 </div>
               )}
-              <div className="flex items-end justify-between gap-3">
-                <span className="text-sm font-medium text-ink-2">{t.sell.total}</span>
-                <div className="text-end">
-                  <p className="text-4xl font-bold tabular-nums tracking-tight text-ink">{money.format(cart.priced.total)}</p>
+              <div className="flex items-start justify-between gap-3">
+                <span className="pt-1.5 font-semibold text-ink-2">{t.sell.total}</span>
+                <div className="min-w-0 text-end">
+                  <p className="truncate text-3xl font-bold tabular-nums tracking-tight text-ink">{money.format(cart.priced.total)}</p>
                   {lbpEquivalents.map((x) => (
-                    <p key={x.code} className="text-base tabular-nums text-ink-2">
+                    <p key={x.code} className="truncate text-sm font-medium tabular-nums text-ink-2">
                       {money.format(x.amount, x.code)}
                     </p>
                   ))}
                 </div>
               </div>
-              <div className="mt-4 flex gap-2">
-                {can("sell.discount") && (
-                  <Button variant="secondary" size="lg" onClick={() => setDiscountFor("cart")} disabled={!cart.lines.length} aria-label={t.sell.cartDiscount} title={t.sell.cartDiscount}>
-                    <Percent className="size-5" />
-                  </Button>
-                )}
-                {can("sell.hold") && (
-                  <Button variant="secondary" size="lg" icon={<PauseCircle className="size-5" />} onClick={() => hold.mutate()} loading={hold.isPending} disabled={!cart.lines.length} title="F8">
-                    {t.sell.hold}
-                  </Button>
-                )}
-                <Button size="lg" className="h-14 flex-1 text-lg" onClick={() => setPaying(true)} disabled={!cart.lines.length || blocked}>
-                  {t.sell.payNow}
-                  <kbd className="rounded-md bg-white/20 px-1.5 py-0.5 text-xs font-semibold">F12</kbd>
-                </Button>
-              </div>
+              {(can("sell.discount") || can("sell.hold")) && (
+                <div className="mt-3 flex gap-2">
+                  {can("sell.discount") && (
+                    <Button variant="secondary" className="flex-1" icon={<Percent className="size-4" />} onClick={() => setDiscountFor("cart")} disabled={!cart.lines.length}>
+                      {t.sell.discount}
+                    </Button>
+                  )}
+                  {can("sell.hold") && (
+                    <Button variant="secondary" className="flex-1" icon={<PauseCircle className="size-4" />} onClick={() => hold.mutate()} loading={hold.isPending} disabled={!cart.lines.length} title="F8">
+                      {t.sell.hold}
+                    </Button>
+                  )}
+                </div>
+              )}
+              <Button size="lg" className="mt-2 h-14 w-full text-lg" onClick={() => setPaying(true)} disabled={!cart.lines.length || blocked}>
+                {t.sell.payNow}
+                <kbd className="rounded-md bg-white/20 px-1.5 py-0.5 text-xs font-semibold">F12</kbd>
+              </Button>
             </div>
           </aside>
         </div>
@@ -512,6 +488,7 @@ export function SellPage() {
             setReceipt(sale);
             cart.clear();
             void qc.invalidateQueries({ queryKey: ["shift"] });
+            void qc.invalidateQueries({ queryKey: ["my-stock"] });
           }}
         />
       )}
