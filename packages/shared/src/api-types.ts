@@ -1,3 +1,4 @@
+import type { Appearance, Prefixes, ReceiptSettings, TaxSettings } from "./schemas/settings.js";
 import type { EffectivePermissions } from "./permissions/resolve.js";
 import type { Scope } from "./permissions/catalogue.js";
 import type { ShiftCurrencySummary } from "./schemas/cash.js";
@@ -50,6 +51,27 @@ export interface MeDto {
   branches: BranchDto[];
   permissions: EffectivePermissions;
   business: BusinessDto;
+  appearance: Appearance;
+}
+
+/** What printed documents say. */
+export interface DocumentsDto {
+  receipt: ReceiptSettings;
+  prefixes: Prefixes;
+  tax: TaxSettings;
+}
+
+/** One month of gross profit, base minor units. */
+export interface MarginMonthDto {
+  /** "2026-11" */
+  month: string;
+  sales: number;
+  returns: number;
+  net: number;
+  cost: number;
+  margin: number;
+  /** sold lines with no cost on record: the margin is overstated by those */
+  missingCost: number;
 }
 
 export interface RolePermissionDto {
@@ -413,6 +435,8 @@ export interface SaleDto {
   customerId: string | null;
   /** left on the customer's account, base minor units */
   creditAmount: number;
+  /** tax rate inside the prices when sold, basis points */
+  taxBp: number;
   /** which prices the sale used: the shop's (retail) or a distributor's (wholesale) */
   priceList: PriceListKey;
   lines: SaleLineDto[];

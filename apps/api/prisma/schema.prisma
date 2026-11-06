@@ -77,6 +77,8 @@ model Setting {
 // ───────────────────────── Staff & access ─────────────────────────
 
 model Employee {
+  /// this person's theme, text size and menu; see appearanceInput
+  appearance Json @default("{}")
   id                 String    @id @default(cuid())
   /// stored lower-case; used to sign in
   username           String    @unique
