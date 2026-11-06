@@ -947,6 +947,8 @@ model SaleLine {
   unitPrice     Int
   /// line discount in basis points
   discountBp    Int    @default(0)
+  /// the automatic discount behind discountBp, when it was one
+  discountId    String?
   /// qty × unitPrice − discounts, base minor units
   lineTotal     Int
   /// cost of one base unit at the time, milli-minor units (for margin)
@@ -955,6 +957,7 @@ model SaleLine {
 
   @@index([saleId])
   @@index([itemId])
+  @@index([discountId])
 }
 
 /// APPEND-ONLY. Cancelling a sale: stock comes back, cash goes back out of the drawer. The sale
@@ -1459,4 +1462,31 @@ model PurchaseOrderLine {
   order         PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
+}
+
+enum DiscountScope {
+  ALL
+  CATEGORY
+  ITEM
+}
+
+/// An automatic discount: the best active one is applied to each sale line by itself.
+model Discount {
+  id         String        @id @default(cuid())
+  nameAr     String
+  nameEn     String
+  discountBp Int
+  scope      DiscountScope
+  /// the category (covers its sub-categories) or item
+  targetId   String?
+  /// pieces the line must hold
+  minQtyBase Int           @default(1)
+  /// YYYY-MM-DD, shop time; null = open-ended
+  startsOn   String?
+  endsOn     String?
+  retailOnly Boolean       @default(true)
+  active     Boolean       @default(true)
+  actorName  String
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
 }
