@@ -206,7 +206,7 @@ export class CustomersService {
       const customer = await this.debts.customer(tx, id, branchId);
       const shift = await tx.shift.findFirst({ where: { employeeId: actor.employeeId, status: "OPEN", branchId } });
       if (!shift) throw new AppError("conflict", { _: ["no_open_shift"] });
-      if (!(await this.rates.status()).confirmedToday) throw new AppError("conflict", { _: ["rate_not_confirmed"] });
+      if (!(await this.rates.status(tx)).confirmedToday) throw new AppError("conflict", { _: ["rate_not_confirmed"] });
       const balance = await this.debts.balance(tx, id);
       if (input.amount > balance) throw new AppError("validation_failed", { amount: ["more_than_owed"] });
 

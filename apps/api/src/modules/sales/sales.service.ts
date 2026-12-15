@@ -202,7 +202,7 @@ export class SalesService {
     const id = await this.db.write(async (tx) => {
       const shift = await tx.shift.findFirst({ where: { employeeId: actor.employeeId, status: "OPEN", branchId } });
       if (!shift) throw new AppError("conflict", { _: ["no_open_shift"] });
-      if (!(await this.rates.status()).confirmedToday) throw new AppError("conflict", { _: ["rate_not_confirmed"] });
+      if (!(await this.rates.status(tx)).confirmedToday) throw new AppError("conflict", { _: ["rate_not_confirmed"] });
 
       // ── price every line from the database, never from the till ──
       const packs = await tx.pack.findMany({ where: { id: { in: input.lines.map((l) => l.packId) } }, include: { item: true } });

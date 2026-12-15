@@ -40,13 +40,14 @@ export class RatesService {
     return tx.rateChange.findFirst({ where: { currencyCode: code }, orderBy: { id: "desc" } });
   }
 
-  async status(): Promise<RateStatusDto> {
-    const codes = await this.foreignCurrencies();
+  /** Inside a transaction, pass it: a second connection there can freeze every till on a small server. */
+  async status(tx: Tx = this.db): Promise<RateStatusDto> {
+    const codes = await this.foreignCurrencies(tx);
     const today = localDay(new Date());
     const current: Record<string, RateDto | null> = {};
     let confirmedToday = true;
     for (const code of codes) {
-      const r = await this.latest(code);
+      const r = await this.latest(code, tx);
       current[code] = r ? toDto(r) : null;
       if (!r || localDay(r.at) !== today) confirmedToday = false;
     }
