@@ -350,7 +350,11 @@ export class SalesService {
 
       await this.audit.record(tx, { action: "sale.create", entity: "sale", entityId: sale.id, summary: `Sale #${number}: ${cart.total} (${lines.length} line(s))${credit ? `, ${credit} on account` : ""}` });
       return sale.id;
-    }).catch((e: unknown) => {
+    }).catch(async (e: unknown) => {
+      // The same checkout can arrive twice together (a double tap, a resent request). The second one fails on
+      // whatever the first already used up (the clientRef, the coupon, the quote): it gets the first sale back.
+      const twin = await this.db.sale.findUnique({ where: { clientRef: input.clientRef }, select: { id: true, employeeId: true } });
+      if (twin && twin.employeeId === actor.employeeId) return twin.id;
       if (e instanceof CreditRefused) {
         this.push.toPermission(branchId, ["customers.credit_limit"], { kind: "credit_refused", customer: e.customer, by: actor.displayName }, actor.employeeId);
         throw new AppError("limit_exceeded", { creditAmount: ["credit_limit"] });

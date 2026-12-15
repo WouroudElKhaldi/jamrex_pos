@@ -1,7 +1,7 @@
 # Handoff: where the POS stands and what's next
 
 Read this first if you are picking the work up in a new session. Kept up to date at the end of every working session.
-Last updated: 2026-11-06 (phone app, customers and debts, till and receipt redesign), branch `phase-1/retail-till`.
+Last updated: 2026-12-15 (checkout: retries when two tills meet, the same checkout sent twice is one sale, database tests, CI), branch `main`.
 
 ## What this is
 

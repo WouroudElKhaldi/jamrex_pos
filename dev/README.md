@@ -52,3 +52,10 @@ After changing `packages/shared`:
 npm test          # shared permission resolver + API security primitives
 npm run typecheck # all workspaces
 ```
+
+The checkout is also tested against a real PostgreSQL. It needs a new empty database each time, whose name ends in `_test`:
+
+```bash
+createdb pos_test
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/pos_test npm run test:db -w @pos/api
+```
