@@ -3,9 +3,35 @@
 An Arabic-first point-of-sale and cash-book system for retail and wholesale stores, installed per store.
 First store: Jamrex Miniyeh. Product design: [DESIGN.md](DESIGN.md). Security model: [SECURITY.md](SECURITY.md).
 
-**Status: Phase 0 (foundation).** Setup wizard, sign-in, employees, dynamic roles and permissions,
-business / branch / currency settings, audit log, install bundle with nightly backups.
-The till, products, stock and cash arrive in Phase 1.
+**What works today:**
+
+- **Till:** barcode scanning, cart, discounts, coupons, held sales, retail and wholesale prices, split payment in dollars and Lebanese pounds with change, receipts.
+- **Stock:** cartons and loose units by location, goods received, corrections, transfers, stocktakes, low-stock lists, barcode labels.
+- **Money:** cash drawers with shifts, expenses and income, transfers, statements, daily exchange rate, end-of-day report.
+- **People:** customers and their debts, suppliers, purchases, purchase orders and returns, quotations and invoices.
+- **Vans:** reps sell from their own van stock, with live tracking during a trip.
+- **Control:** dynamic roles and permissions, an audit log of every change, reports with Excel and CSV export, a phone app (PWA), nightly backups.
+
+Where the work stands, page by page: [HANDOFF.md](HANDOFF.md).
+
+## Screenshots
+
+All names, orders and numbers here are sample data.
+
+<p align="center">
+  <img src="docs/screenshots/sell-laptop.webp" width="74%" alt="The till on a laptop" />
+  <img src="docs/screenshots/sell-phone.webp" width="22%" alt="The till on a phone" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/today-laptop.webp" width="74%" alt="Today in the shop on a laptop" />
+  <img src="docs/screenshots/today-phone.webp" width="22%" alt="Today in the shop on a phone" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/sell-arabic-laptop.webp" width="74%" alt="The till in Arabic on a laptop" />
+  <img src="docs/screenshots/sell-arabic-phone.webp" width="22%" alt="The till in Arabic on a phone" />
+</p>
 
 ## Layout
 
@@ -13,7 +39,8 @@ The till, products, stock and cash arrive in Phase 1.
 packages/shared   permission catalogue + resolver, zod schemas, API types, presets   (used by both apps)
 apps/api          NestJS API · Prisma · PostgreSQL
   src/core          request context, errors, validation, CSRF, password hashing, tokens, Prisma
-  src/modules       auth · access (roles, employees) · business · setup · audit · system
+  src/modules       auth · access (roles, employees) · business · catalogue · stock · sales · cash · customers
+                    suppliers · vans · rates · reports · push · settings · setup · audit · system
   prisma/           schema + migrations (append-only trigger, least-privilege role)
 apps/web          React + Vite · Tailwind · React Router · TanStack Query
   src/i18n          ar.ts (primary) and en.ts (same keys, enforced by TypeScript)
