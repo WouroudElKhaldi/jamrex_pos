@@ -12,7 +12,6 @@ First store: Jamrex Miniyeh. Product design: [DESIGN.md](DESIGN.md). Security mo
 - **Vans:** reps sell from their own van stock, with live tracking during a trip.
 - **Control:** dynamic roles and permissions, an audit log of every change, reports with Excel and CSV export, a phone app (PWA), nightly backups.
 
-Where the work stands, page by page: [HANDOFF.md](HANDOFF.md).
 
 ## Screenshots
 
